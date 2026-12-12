@@ -1,0 +1,1559 @@
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASCII FLOWER GENERATOR 3D</title>
+<style>
+body { background: #000000; color: #33ff33; font-family: "Courier New", Courier, monospace; margin: 6px; overflow: hidden;
+       -webkit-text-size-adjust: 100%; text-size-adjust: 100%; touch-action: manipulation; }
+#stage { position: relative; overflow: hidden; background: #000000; font-family: "Courier New", Courier, monospace; }
+#stage { touch-action: none; cursor: grab; }
+#help { position: sticky; top: 0; z-index: 2; background: #000000; border: 1px solid; width: 284px; height: 40px;
+        margin: 6px auto; padding: 4px 5px; font-size: 11px; line-height: 13px; text-align: left; overflow: hidden; }
+#stage canvas.glow { position: absolute; left: 0; top: 0; width: 100%; height: 100%; filter: blur(5px);
+                     opacity: 0.6; mix-blend-mode: screen; pointer-events: none; }
+#scan { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none;
+        background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,0.6) 100%),
+                    repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.3) 3px); }
+pre.hud { background: rgba(0,0,0,0.6); position: absolute; margin: 0; padding: 6px 8px; font-family: inherit; font-size: 11px; line-height: 13px; pointer-events: none; }
+body.narrow pre.hud { font-size: 9px; line-height: 10px; padding: 3px 4px; }
+input[type=checkbox] { accent-color: currentColor; vertical-align: middle; }
+.step { font-size: 11px; margin: 8px 0 4px 0; }
+#stageWrap { float: left; }
+#side { float: right; width: 316px; overflow-y: auto; text-align: center; }
+/* small screens: flower on top, controls scroll underneath */
+body.narrow #stageWrap, body.narrow #side { float: none; width: auto; }
+body.narrow #stage { margin: 0 auto; }
+body.narrow #side { border-top: 1px solid; margin-top: 6px; padding-top: 6px; -webkit-overflow-scrolling: touch; }
+body.narrow #presets input { padding: 8px 0; }
+body.narrow input, body.narrow select { font-size: 13px; padding: 5px 8px; }
+body.narrow #presets input { font-size: 10px; }
+#panel, #presets, #growBox { border-collapse: collapse; margin: 0 auto; }
+#growBox th { border: 1px solid; font-size: 11px; text-align: left; padding: 2px 6px; }
+#growBox td { border: 1px solid; padding: 5px 4px; font-size: 11px; }
+input[type=range], body.narrow input[type=range] { border: 0; padding: 0; width: 170px; vertical-align: middle; accent-color: currentColor; }
+#panel th, #presets th { border: 1px solid; font-size: 11px; text-align: left; padding: 2px 6px; }
+td.dial { text-align: center; font-size: 10px; padding: 2px 3px; border: 1px solid; width: 52px; }
+#presets td { border: 1px solid; padding: 0; }
+#presets input { width: 100%; border: 0; font-size: 10px; padding: 3px 0; cursor: pointer; }
+canvas.knob { cursor: ns-resize; touch-action: none; }
+input, select { background: #000000; color: inherit; border: 1px solid; font-family: inherit; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="stageWrap"><div id="stage"></div></div>
+<div id="side">
+<b>ASCII FLOWER 3D</b>
+<div id="help"></div>
+<table id="presets" width="296"></table>
+<br>
+<table id="growBox" width="296">
+<tr><th>[ WATCH IT GROW ]</th></tr>
+<tr><td>
+<input type="button" id="bGrow" value="PLAY">
+<input type="range" id="grow" min="0" max="1000" value="1000">
+<span id="growPct">100%</span>
+</td></tr>
+</table>
+<div class="step">2. TURN THE KNOBS TO CHANGE IT</div>
+<table id="panel" width="296"></table>
+<br>
+<input type="button" value="SHOW ALL KNOBS" id="bMore">
+<div class="step">3. EXTRAS</div>
+<input type="button" value="SURPRISE ME" id="bRandom">
+<input type="button" value="RANDOM COLORS" id="bRandCol">
+<br><br>
+<input type="button" value="PAUSE SPIN" id="bPause">
+<input type="button" value="COPY AS TEXT" id="bCopy">
+<br><br>
+<small>
+EFFECTS<br>
+<label><input type="checkbox" id="fxEdges"> OUTLINES</label>
+<label><input type="checkbox" id="fxCrt"> CRT GLOW</label>
+<label><input type="checkbox" id="fxHud"> READOUTS</label>
+<br>
+<label><input type="checkbox" id="fxGrid"> RADAR GRID</label>
+<label><input type="checkbox" id="fxDecode"> DECODE</label>
+<br>
+<label><input type="checkbox" id="fxSim"> SIMULATION OVERLAY WHILE GROWING</label>
+<br><br>
+FLOWER COLOR
+<select id="cMode">
+<option value="multi">FULL COLOR</option>
+<option value="mono">ONE COLOR</option>
+</select>
+<br><br>
+SCREEN COLOR
+<select id="phosphor">
+<option value="#33ff33">GREEN</option>
+<option value="#ffb000">AMBER</option>
+<option value="#e0e0e0">WHITE</option>
+</select>
+<br><br>
+<span id="status">READY.</span>
+<br><br>
+</small>
+</div>
+
+<script>
+// ---------- dial definitions ----------
+function isNarrow() {
+  return window.innerWidth < 760 || (window.innerHeight > window.innerWidth && window.innerWidth < 900);
+}
+var GROUPS = ["PETALS", "CENTER", "STEM", "COLOR", "VIEW"];
+var DIALS = [
+  { g: 0, id: "petals",  label: "PETALS",   min: 3,    max: 40,  step: 1,    def: 8 },
+  { g: 0, id: "layers",  label: "LAYERS",  min: 1,    max: 8,   step: 1,    def: 2 },
+  { g: 0, id: "length",  label: "LENGTH",  min: 0.3,  max: 1.6, step: 0.05, def: 1.0 },
+  { g: 0, id: "width",   label: "WIDTH",   min: 0.1,  max: 1.4, step: 0.02, def: 0.56 },
+  { g: 0, id: "open",    label: "OPEN",    min: -40,  max: 88,  step: 1,    def: 25 },
+  { g: 0, id: "curl",    label: "CURL",    min: -150, max: 150, step: 5,    def: -40 },
+  { g: 0, id: "cup",     label: "CUP",     min: 0,    max: 1.5, step: 0.05, def: 0.3 },
+  { g: 0, id: "point",   label: "POINTED", min: 0.3,  max: 2.5, step: 0.05, def: 0.8 },
+  { g: 0, id: "bulge",   label: "BULGE",   min: 0.5,  max: 2.5, step: 0.05, def: 1.2 },
+  { g: 0, id: "ruffle",  label: "RUFFLE",  min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 0, id: "inSize",  label: "INNER SZ", min: 0.5,  max: 1.1, step: 0.01, def: 0.8 },
+  { g: 0, id: "inLift",  label: "INNER UP", min: -20,  max: 40,  step: 0.5,  def: 17 },
+  { g: 0, id: "stagger", label: "STAGGER", min: 0,    max: 1,   step: 0.01, def: 0.5 },
+  { g: 0, id: "twist",   label: "TWIST",   min: -90,  max: 90,  step: 5,    def: 0 },
+  { g: 0, id: "jitter",  label: "WILD",    min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 1, id: "center",  label: "SIZE",    min: 0.03, max: 1,   step: 0.01, def: 0.22 },
+  { g: 1, id: "dome",    label: "DOME",    min: 0.1,  max: 2.5, step: 0.05, def: 0.5 },
+  { g: 1, id: "corona",  label: "TRUMPET", min: 0,    max: 1.2, step: 0.05, def: 0 },
+  { g: 1, id: "flare",   label: "FLARE",   min: 0,    max: 1,   step: 0.05, def: 0.3 },
+  { g: 1, id: "stamens", label: "STAMENS", min: 0,    max: 12,  step: 1,    def: 0 },
+  { g: 2, id: "stem",    label: "LENGTH",  min: 0,    max: 3,   step: 0.1,  def: 1.6 },
+  { g: 2, id: "bend",    label: "BEND",    min: 0,    max: 0.3, step: 0.01, def: 0.08 },
+  { g: 2, id: "leaves",  label: "LEAVES",  min: 0,    max: 4,   step: 1,    def: 2 },
+  { g: 2, id: "leaf",    label: "LEAF SZ", min: 0.3,  max: 1.4, step: 0.05, def: 0.7 },
+  { g: 5, id: "thorns",  label: "THORNS",  min: 0,    max: 14,  step: 1,    def: 0 },
+  { g: 5, id: "sepals",  label: "SEPALS",  min: 0,    max: 8,   step: 1,    def: 0 },
+  { g: 5, id: "seeds",   label: "SEEDS",   min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 5, id: "veins",   label: "VEINS",   min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 5, id: "spots",   label: "SPOTS",   min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 5, id: "notch",   label: "NOTCH",   min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 5, id: "serrate", label: "JAGGED",  min: 0,    max: 1,   step: 0.05, def: 0 },
+  { g: 5, id: "leafW",   label: "LEAF W",  min: 0.08, max: 1,   step: 0.01, def: 0.45 },
+  { g: 5, id: "leafUp",  label: "LEAF UP", min: -20,  max: 85,  step: 1,    def: 34 },
+  { g: 5, id: "pad",     label: "LILY PAD", min: 0,   max: 1.3, step: 0.05, def: 0 },
+  { g: 2, id: "hStem",   label: "COLOR",   min: 0,    max: 360, step: 5,    def: 120, hue: true },
+  { g: 3, id: "hPetal",  label: "PETAL",   min: 0,    max: 360, step: 5,    def: 335, hue: true },
+  { g: 3, id: "hTip",    label: "TIP",     min: 0,    max: 360, step: 5,    def: 45,  hue: true },
+  { g: 3, id: "pSat",    label: "SATUR.",  min: 0,    max: 100, step: 5,    def: 100 },
+  { g: 3, id: "pLite",   label: "BRIGHT",  min: 20,   max: 95,  step: 1,    def: 60 },
+  { g: 3, id: "hCenter", label: "CENTER",  min: 0,    max: 360, step: 5,    def: 30,  hue: true },
+  { g: 4, id: "tilt",    label: "TILT",    min: -30,  max: 90,  step: 1,    def: 50 },
+  { g: 4, id: "spin",    label: "SPIN",    min: -90,  max: 90,  step: 1,    def: 8 },
+  { g: 4, id: "zoom",    label: "ZOOM",    min: 0.3,  max: 4,   step: 0.05, def: 1.0 },
+  { g: 4, id: "char",    label: "TEXT SZ", min: 3,    max: 14,  step: 1,    def: isNarrow() ? 4 : 6 },
+  { g: 4, id: "light",   label: "LIGHT",   min: 0,    max: 360, step: 5,    def: 120 }
+];
+// which knobs show, in which sections
+var LAYOUT_SIMPLE = [
+  ["SHAPE", ["petals","layers","length","width","open","curl","cup","center","stem","leaves"]],
+  ["COLOR", ["hPetal","hTip","pLite","hCenter","hStem"]],
+  ["VIEW",  ["tilt","spin","zoom","char","light"]]
+];
+var LAYOUT_FULL = [
+  ["PETALS", ["petals","layers","length","width","open","curl","cup","point","bulge","ruffle","inSize","inLift","stagger","twist","jitter"]],
+  ["CENTER", ["center","dome","corona","flare","stamens"]],
+  ["STEM",   ["stem","bend","leaves","leaf","hStem"]],
+  ["DETAIL", ["thorns","sepals","seeds","veins","spots","notch","serrate","leafW","leafUp","pad"]],
+  ["COLOR",  ["hPetal","hTip","pSat","pLite","hCenter"]],
+  ["VIEW",   ["tilt","spin","zoom","char","light"]]
+];
+var SIMPLE_LABEL = { center: "CENTER", stem: "STEM", hStem: "STEM" };
+var DESC = {
+  petals: "HOW MANY PETALS IN EACH RING",
+  layers: "HOW MANY RINGS OF PETALS",
+  length: "HOW LONG THE PETALS ARE",
+  width: "HOW WIDE THE PETALS ARE",
+  open: "LOW = OPEN FLAT. HIGH = CLOSED BUD",
+  curl: "BENDS THE PETAL TIPS DOWN (-) OR UP (+)",
+  cup: "CURVES EACH PETAL LIKE A SPOON",
+  point: "LOW = ROUND TIPS. HIGH = SHARP TIPS",
+  bulge: "MOVES THE WIDEST PART TOWARD THE TIP",
+  ruffle: "WAVY, FRILLY PETAL EDGES",
+  inSize: "HOW MUCH SMALLER EACH INNER RING IS",
+  inLift: "HOW MUCH MORE CLOSED EACH INNER RING IS",
+  stagger: "ROTATES EACH RING AGAINST THE LAST ONE",
+  twist: "TWISTS PETALS LIKE A PROPELLER",
+  jitter: "MAKES PETALS UNEVEN AND NATURAL",
+  center: "SIZE OF THE MIDDLE OF THE FLOWER",
+  dome: "HOW TALL THE MIDDLE IS",
+  corona: "ADDS A TRUMPET CUP, LIKE A DAFFODIL",
+  flare: "HOW MUCH THE TRUMPET OPENS OUT",
+  stamens: "THIN STALKS STICKING OUT OF THE MIDDLE",
+  stem: "HOW LONG THE STEM IS. 0 = NO STEM",
+  bend: "HOW CURVY THE STEM IS",
+  leaves: "HOW MANY LEAVES ON THE STEM",
+  leaf: "HOW BIG THE LEAVES ARE",
+  hStem: "COLOR OF THE STEM AND LEAVES",
+  thorns: "HOW MANY THORNS ON THE STEM",
+  sepals: "SMALL GREEN LEAVES UNDER THE PETALS",
+  seeds: "SPIRAL SEED PATTERN IN THE MIDDLE",
+  veins: "LINES ALONG THE PETALS AND RIBS ON LEAVES",
+  spots: "FRECKLES NEAR THE BASE OF EACH PETAL",
+  notch: "CUTS A DIP INTO EACH PETAL TIP (HEART SHAPE)",
+  serrate: "SAW-TOOTH EDGES ON THE LEAVES",
+  leafW: "LOW = GRASSY BLADES. HIGH = BROAD LEAVES",
+  leafUp: "LOW = LEAVES DROOP. HIGH = LEAVES STAND UP",
+  pad: "A FLOATING ROUND LEAF UNDER THE PLANT",
+  hPetal: "COLOR OF THE PETALS",
+  hTip: "COLOR OF THE PETAL TIPS",
+  pSat: "LOW = PALE OR WHITE. HIGH = VIVID",
+  pLite: "HOW BRIGHT THE PETALS ARE",
+  hCenter: "COLOR OF THE MIDDLE",
+  tilt: "LOW = SEE IT FROM THE SIDE. HIGH = FROM ABOVE",
+  spin: "HOW FAST IT TURNS. 0 = STOP",
+  zoom: "1 = WHOLE FLOWER FITS. HIGHER = CLOSER",
+  char: "LETTER SIZE. SMALLER = SHARPER FLOWER",
+  light: "WHERE THE LIGHT COMES FROM"
+};
+var HELP_DEFAULT = "<b>1. PICK A FLOWER BELOW.</b><br>DRAG THE FLOWER TO TURN IT. SCROLL ON IT TO ZOOM.";
+var helpId = null, simpleMode = true;
+function showHelp(d) {
+  helpId = d ? d.id : null;
+  document.getElementById("help").innerHTML = d
+    ? "<b>" + d.labelEl.innerHTML + " = " + d.readout.innerHTML + "</b> &nbsp;(DRAG, OR TAP ITS LEFT/RIGHT SIDE)<br>" + DESC[d.id]
+    : HELP_DEFAULT;
+}
+var SHAPE_IDS = ["petals","layers","length","width","open","curl","cup","point","bulge","ruffle","inSize","inLift",
+                 "stagger","twist","jitter","center","dome","corona","flare","stamens","stem","bend","leaves","leaf",
+                 "thorns","sepals","seeds","veins","spots","notch","serrate","leafW","leafUp","pad"];
+var COLOR_IDS = ["hPetal","hTip","pSat","pLite","hCenter","hStem"];
+var VIEW_KEEP = ["spin","zoom","char","light"];   // presets leave these alone
+
+// ---------- presets (anything not listed uses the dial default) ----------
+var PRESETS = [
+  ["ROSE",       { petals: 5, layers: 7, length: 0.95, width: 1.16, open: 22, curl: -25, cup: 0.9, point: 0.45, bulge: 1.3, ruffle: 0.15, inSize: 0.87, inLift: 10.5, stagger: 0.38, jitter: 0.3, center: 0.06, leaves: 3, hPetal: 350, hTip: 345, pSat: 90, pLite: 48, hCenter: 45, tilt: 55 }],
+  ["ROSEBUD",    { petals: 4, layers: 5, length: 1.0, width: 1.1, open: 62, curl: 25, cup: 1.3, point: 0.5, inSize: 0.9, inLift: 5, stagger: 0.4, center: 0.05, hPetal: 340, hTip: 350, pSat: 85, pLite: 55, tilt: 20 }],
+  ["TULIP",      { petals: 3, layers: 2, length: 1.15, width: 1.0, open: 48, curl: 38, cup: 0.9, point: 0.6, bulge: 1.0, inSize: 0.97, inLift: 4, center: 0.1, stem: 2.4, bend: 0.04, leaf: 1.2, hPetal: 0, hTip: 30, pSat: 95, pLite: 52, tilt: 18 }],
+  ["DAISY",      { petals: 21, layers: 1, width: 0.24, open: 5, curl: -10, cup: 0.15, point: 0.5, bulge: 1.3, jitter: 0.25, center: 0.3, dome: 0.45, pSat: 0, pLite: 92, hCenter: 50, tilt: 60 }],
+  ["SUNFLOWER",  { petals: 26, layers: 2, length: 0.75, width: 0.3, open: 6, curl: -20, cup: 0.25, point: 1.1, bulge: 1.0, inSize: 0.92, inLift: 6, jitter: 0.3, center: 0.7, dome: 0.18, stem: 2.6, leaves: 3, leaf: 1.1, hPetal: 48, hTip: 55, pLite: 55, hCenter: 25, tilt: 62 }],
+  ["LILY",       { petals: 3, layers: 2, length: 1.3, width: 0.42, open: 50, curl: -115, cup: 0.5, point: 1.3, bulge: 0.9, inSize: 1, inLift: 0, center: 0.08, stamens: 6, leaves: 4, leaf: 0.6, hPetal: 30, hTip: 350, pSat: 90, pLite: 68, hCenter: 20, tilt: 45 }],
+  ["DAFFODIL",   { petals: 6, layers: 1, length: 0.85, width: 0.6, open: 8, curl: -10, cup: 0.2, point: 1.0, center: 0.16, corona: 0.5, flare: 0.35, hPetal: 55, hTip: 55, pLite: 62, hCenter: 32, tilt: 40 }],
+  ["LOTUS",      { petals: 8, layers: 4, open: 12, curl: 45, cup: 0.7, point: 1.2, bulge: 1.1, inSize: 0.88, inLift: 20, dome: 0.6, stem: 0.6, leaves: 0, hPetal: 330, hTip: 320, pSat: 70, pLite: 78, hCenter: 55, tilt: 40 }],
+  ["POPPY",      { petals: 4, layers: 2, length: 0.9, width: 1.3, open: 28, curl: 15, cup: 0.5, point: 0.35, bulge: 1.5, ruffle: 0.5, inSize: 0.95, inLift: 6, center: 0.14, dome: 0.9, bend: 0.18, hPetal: 5, hTip: 10, pLite: 50, hCenter: 80, tilt: 55 }],
+  ["SAKURA",     { petals: 5, layers: 1, length: 0.8, width: 0.86, open: 15, curl: 10, point: 0.4, bulge: 1.6, center: 0.08, stamens: 8, stem: 0.8, leaves: 0, hPetal: 335, hTip: 340, pLite: 85, hCenter: 50, tilt: 60 }],
+  ["DAHLIA",     { petals: 13, layers: 6, width: 0.34, open: 4, curl: 20, cup: 0.9, point: 1.2, inSize: 0.86, inLift: 14, center: 0.1, hPetal: 320, hTip: 20, pSat: 95, pLite: 55, tilt: 60 }],
+  ["PEONY",      { petals: 8, layers: 6, length: 0.9, width: 1.0, open: 15, curl: 30, cup: 0.6, point: 0.4, bulge: 1.5, ruffle: 0.7, inSize: 0.88, inLift: 12, stagger: 0.37, jitter: 0.6, center: 0.1, hPetal: 330, hTip: 335, pSat: 80, pLite: 72, tilt: 55 }],
+  ["CARNATION",  { petals: 10, layers: 5, length: 0.75, width: 0.8, open: 25, curl: -10, cup: 0.2, point: 0.3, bulge: 1.9, ruffle: 1, inSize: 0.9, inLift: 11, stagger: 0.37, jitter: 0.7, center: 0.08, hPetal: 350, hTip: 330, pSat: 85, pLite: 65 }],
+  ["COSMOS",     { petals: 8, layers: 1, width: 0.62, open: 8, curl: -8, cup: 0.2, point: 0.35, bulge: 1.8, ruffle: 0.2, center: 0.16, stem: 2.2, bend: 0.15, leaf: 0.4, hPetal: 310, hTip: 320, pSat: 80, pLite: 68, hCenter: 50 }],
+  ["HIBISCUS",   { petals: 5, layers: 1, length: 1.1, width: 1.1, open: 22, curl: -45, point: 0.4, bulge: 1.5, ruffle: 0.4, twist: 20, center: 0.07, stamens: 5, hPetal: 355, hTip: 15, pLite: 55, hCenter: 50 }],
+  ["WATER LILY", { petals: 10, layers: 4, length: 0.9, width: 0.4, open: 10, curl: 12, cup: 0.5, point: 1.5, inSize: 0.85, inLift: 20, center: 0.18, stem: 0, hPetal: 320, pSat: 20, pLite: 90, hCenter: 50, tilt: 45 }],
+  ["MUM",        { petals: 20, layers: 6, length: 0.95, width: 0.16, open: 5, curl: 55, cup: 0.8, inSize: 0.85, inLift: 14, jitter: 0.4, center: 0.08, hPetal: 45, hTip: 30, pLite: 58 }],
+  ["MARIGOLD",   { petals: 12, layers: 5, length: 0.6, width: 0.76, open: 10, curl: -15, cup: 0.15, point: 0.3, bulge: 1.9, ruffle: 0.8, inSize: 0.86, inLift: 15, stagger: 0.4, jitter: 0.5, center: 0.1, hPetal: 30, hTip: 45, pLite: 52 }],
+  ["CONEFLOWER", { petals: 14, layers: 1, width: 0.26, open: -28, curl: -25, cup: 0.2, point: 0.6, jitter: 0.3, center: 0.3, dome: 1.3, hPetal: 315, hTip: 325, pSat: 65, pLite: 65, hCenter: 20, tilt: 35 }],
+  ["MAGNOLIA",   { petals: 3, layers: 3, length: 1.1, width: 0.8, open: 40, curl: 20, cup: 0.8, point: 0.7, inSize: 0.92, inLift: 10, center: 0.12, dome: 1.5, stem: 1, hPetal: 330, hTip: 320, pSat: 60, pLite: 88, hCenter: 60 }],
+  ["CROCUS",     { petals: 3, layers: 2, length: 0.9, width: 0.7, open: 62, curl: 15, cup: 0.9, point: 0.9, inSize: 0.95, inLift: 4, center: 0.06, stamens: 3, stem: 0.7, leaves: 3, hPetal: 270, hTip: 280, pSat: 70, pLite: 62, hCenter: 35, tilt: 20 }],
+  ["ANEMONE",    { petals: 7, layers: 1, length: 0.85, width: 0.76, open: 12, curl: 8, point: 0.4, bulge: 1.5, center: 0.2, dome: 0.7, hPetal: 250, hTip: 260, pSat: 75, pLite: 60, hCenter: 230 }],
+  ["BUTTERCUP",  { petals: 5, layers: 1, length: 0.6, width: 1.0, open: 35, curl: 25, cup: 0.6, point: 0.35, bulge: 1.6, center: 0.14, stem: 2, bend: 0.2, hPetal: 55, hTip: 50, pLite: 55, hCenter: 70 }],
+  ["TRUMPET",    { petals: 5, layers: 1, length: 0.5, width: 1.2, open: 5, curl: -20, cup: 0, point: 0.35, bulge: 1.6, center: 0.1, corona: 0.9, flare: 1, hPetal: 240, hTip: 270, pSat: 85, pLite: 60, hCenter: 280, tilt: 30 }],
+  ["PINWHEEL",   { petals: 5, layers: 1, length: 0.8, width: 0.7, open: 5, curl: 0, cup: 0.1, point: 0.35, bulge: 2.0, twist: 45, center: 0.06, hPetal: 255, hTip: 265, pSat: 70, pLite: 68 }],
+  ["ASTER",      { petals: 30, layers: 2, length: 0.9, width: 0.12, open: 6, curl: -5, cup: 0.2, point: 0.7, inSize: 0.9, inLift: 6, jitter: 0.4, center: 0.24, hPetal: 265, hTip: 280, pSat: 75, pLite: 68, hCenter: 50 }],
+  ["GERBERA",    { petals: 24, layers: 3, width: 0.2, open: 5, curl: -8, cup: 0.2, point: 0.6, inSize: 0.7, inLift: 8, center: 0.2, hPetal: 15, hTip: 25, pLite: 55, hCenter: 40, tilt: 60 }],
+  ["CLEMATIS",   { petals: 6, layers: 1, length: 1.1, width: 0.5, open: 8, curl: -15, cup: 0.2, point: 1.4, bulge: 0.9, twist: 15, center: 0.12, stamens: 12, hPetal: 275, hTip: 285, pSat: 70, pLite: 58, hCenter: 55 }]
+];
+
+var PRESET_DETAIL = {
+  "ROSE":       { thorns: 9, sepals: 5, serrate: 0.8, leafW: 0.6 },
+  "ROSEBUD":    { thorns: 7, sepals: 5, serrate: 0.8, leafW: 0.6 },
+  "TULIP":      { veins: 0.35, leafW: 0.22, leafUp: 74, leaf: 1.4 },
+  "DAISY":      { seeds: 0.6, serrate: 0.5, leafW: 0.3 },
+  "SUNFLOWER":  { seeds: 1, veins: 0.3, sepals: 8, serrate: 0.4, leafW: 0.8 },
+  "LILY":       { spots: 0.7, veins: 0.2, leafW: 0.18, leafUp: 52 },
+  "DAFFODIL":   { leafW: 0.14, leafUp: 78, leaf: 1.3, leaves: 3 },
+  "LOTUS":      { pad: 1.0, seeds: 0.5 },
+  "POPPY":      { seeds: 0.3, veins: 0.2, serrate: 0.9, leafW: 0.5 },
+  "SAKURA":     { notch: 0.8 },
+  "DAHLIA":     { sepals: 6, serrate: 0.5 },
+  "PEONY":      { sepals: 5, serrate: 0.2, leafW: 0.55 },
+  "CARNATION":  { sepals: 5, leafW: 0.12, leafUp: 60 },
+  "COSMOS":     { notch: 0.5, veins: 0.25, leafW: 0.12 },
+  "HIBISCUS":   { veins: 0.6, sepals: 5, serrate: 0.6, leafW: 0.6 },
+  "WATER LILY": { pad: 1.1 },
+  "MUM":        { sepals: 6, serrate: 0.6 },
+  "MARIGOLD":   { sepals: 5, serrate: 0.7, leafW: 0.3 },
+  "CONEFLOWER": { seeds: 0.9, veins: 0.3, leafW: 0.3 },
+  "MAGNOLIA":   { leafW: 0.55, veins: 0.15 },
+  "CROCUS":     { veins: 0.4, leafW: 0.1, leafUp: 80, leaf: 1.2 },
+  "ANEMONE":    { seeds: 0.4, serrate: 0.8 },
+  "BUTTERCUP":  { seeds: 0.3, serrate: 0.7 },
+  "TRUMPET":    { veins: 0.5, leafW: 0.7 },
+  "PINWHEEL":   { veins: 0.2, leafW: 0.35 },
+  "ASTER":      { seeds: 0.6, leafW: 0.2 },
+  "GERBERA":    { seeds: 0.7, serrate: 0.6, leafW: 0.5 },
+  "CLEMATIS":   { veins: 0.5, leafW: 0.5 }
+};
+(function () {
+  for (var i = 0; i < PRESETS.length; i++) {
+    var d = PRESET_DETAIL[PRESETS[i][0]];
+    if (d) for (var k in d) PRESETS[i][1][k] = d[k];
+  }
+})();
+var P = {};              // current values by id
+var byId = {};           // dial records by id
+var shapeDirty = true;   // flower shape changed
+var fitDirty = true;     // auto-fit scale needs recomputing
+var ready = false;
+var needsRender = true;  // picture is out of date
+var fx = { edges: false, crt: false, hud: false, grid: false, decode: false, sim: false };   // optional extras, all off by default
+var atlasDirty = true;   // glyph images are out of date
+var COLOR = "#33ff33";
+var activePreset = -1, applyingPreset = false, presetBtns = [];
+
+function partColor(id) {
+  var h = P[id] == null ? 0 : P[id];
+  if (id == "hCenter") return "hsl(" + h + ",90%,58%)";
+  if (id == "hStem") return "hsl(" + h + ",80%,45%)";
+  return "hsl(" + h + "," + (P.pSat == null ? 100 : P.pSat) + "%," + (P.pLite == null ? 60 : P.pLite) + "%)";
+}
+
+function decimals(step) {
+  var s = String(step), i = s.indexOf(".");
+  return i < 0 ? 0 : s.length - i - 1;
+}
+
+function drawKnob(d) {
+  var c = d.canvas, g = c.getContext("2d"), cx = c.width / 2, cy = c.height / 2, r = 12, i, a;
+  g.clearRect(0, 0, c.width, c.height);
+  g.strokeStyle = d.hue ? partColor(d.id) : COLOR;
+  g.lineWidth = 1;
+  for (i = 0; i <= 10; i++) {
+    a = (-225 + 270 * i / 10) * Math.PI / 180;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2));
+    g.lineTo(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5));
+    g.stroke();
+  }
+  g.fillStyle = "#000000";
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); g.stroke();
+  a = (-225 + 270 * (P[d.id] - d.min) / (d.max - d.min)) * Math.PI / 180;
+  g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(cx, cy);
+  g.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+  g.stroke();
+}
+
+function showActivePreset() {
+  for (var i = 0; i < presetBtns.length; i++) {
+    presetBtns[i].style.background = i == activePreset ? COLOR : "";
+    presetBtns[i].style.color = i == activePreset ? "#000000" : "";
+  }
+}
+
+function setDial(id, v) {
+  var d = byId[id];
+  v = Math.round(v / d.step) * d.step;
+  if (v < d.min) v = d.min;
+  if (v > d.max) v = d.max;
+  v = parseFloat(v.toFixed(decimals(d.step)));
+  if (P[id] === v) return;
+  P[id] = v;
+  needsRender = true;
+  d.readout.innerHTML = v.toFixed(decimals(d.step));
+  drawKnob(d);
+  var isShape = SHAPE_IDS.indexOf(id) >= 0, isColor = COLOR_IDS.indexOf(id) >= 0;
+  if (isShape) shapeDirty = true;
+  if (id == "tilt") fitDirty = true;
+  if (!ready) return;
+  if (helpId == id) showHelp(d);
+  if (id == "char") fit();
+  if (isColor) {
+    applyColors();
+    if (!d.hue) for (var i = 0; i < DIALS.length; i++) if (DIALS[i].hue) drawKnob(DIALS[i]);
+  }
+  if ((isShape || isColor) && !applyingPreset && activePreset >= 0) { activePreset = -1; showActivePreset(); }
+}
+
+function makeDial(d) {
+  byId[d.id] = d;
+  var cell = document.createElement("td");
+  cell.className = "dial";
+  var b = document.createElement("span"); b.innerHTML = d.label;
+  var c = document.createElement("canvas");
+  c.width = 38; c.height = 36; c.className = "knob"; c.tabIndex = 0;
+  var r = document.createElement("div");
+  cell.appendChild(b); cell.appendChild(document.createElement("br"));
+  cell.appendChild(c); cell.appendChild(r);
+  d.cell = cell; d.labelEl = b; d.canvas = c; d.readout = r;
+
+  // drag up or right = more, down or left = less; a plain tap steps by one
+  var startX = 0, startY = 0, startV = 0, dragging = false, moved = false;
+  c.onpointerdown = function (e) {
+    dragging = true; moved = false; startX = e.clientX; startY = e.clientY; startV = P[d.id];
+    c.setPointerCapture(e.pointerId); e.preventDefault(); c.focus(); showHelp(d);
+  };
+  c.onpointermove = function (e) {
+    if (!dragging) return;
+    var delta = (e.clientX - startX) + (startY - e.clientY);
+    if (Math.abs(delta) > 4) moved = true;
+    if (moved) setDial(d.id, startV + delta / 150 * (d.max - d.min));
+  };
+  c.onpointerup = function (e) {
+    if (dragging && !moved) {
+      var box = c.getBoundingClientRect();
+      setDial(d.id, P[d.id] + (e.clientX - box.left < box.width / 2 ? -d.step : d.step));
+    }
+    dragging = false;
+  };
+  c.onpointercancel = function () { dragging = false; };
+  c.onpointerenter = function () { showHelp(d); };
+  c.onfocus = function () { showHelp(d); };
+  c.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    setDial(d.id, P[d.id] + (e.deltaY < 0 ? d.step : -d.step));
+  }, { passive: false });
+  c.ondblclick = function () { setDial(d.id, d.def); };
+  c.onkeydown = function (e) {
+    if (e.key == "ArrowUp" || e.key == "ArrowRight") { setDial(d.id, P[d.id] + d.step); e.preventDefault(); }
+    if (e.key == "ArrowDown" || e.key == "ArrowLeft") { setDial(d.id, P[d.id] - d.step); e.preventDefault(); }
+  };
+  setDial(d.id, d.def);
+}
+
+function applyPreset(n) {
+  var vals = PRESETS[n][1], i, d;
+  applyingPreset = true;
+  for (i = 0; i < DIALS.length; i++) {
+    d = DIALS[i];
+    if (VIEW_KEEP.indexOf(d.id) >= 0) continue;
+    setDial(d.id, vals[d.id] == null ? d.def : vals[d.id]);
+  }
+  applyingPreset = false;
+  activePreset = n;
+  showActivePreset();
+  if (ready) {
+    startDecode();
+    // picking a flower plays its growth from the start
+    waveT = 0; finaleT = 0;
+    setGrow(0);
+    growPlaying = true;
+    document.getElementById("bGrow").value = "STOP";
+  }
+}
+
+// build the knob panel: a few main knobs, or all of them
+(function () { for (var i = 0; i < DIALS.length; i++) makeDial(DIALS[i]); })();
+function buildPanel() {
+  var panel = document.getElementById("panel"), COLS = 5, g, i, row, th, d;
+  var layout = simpleMode ? LAYOUT_SIMPLE : LAYOUT_FULL;
+  while (panel.rows.length) panel.deleteRow(0);
+  for (g = 0; g < layout.length; g++) {
+    th = document.createElement("th");
+    th.colSpan = COLS; th.innerHTML = "[ " + layout[g][0] + " ]";
+    panel.insertRow(-1).appendChild(th);
+    for (i = 0; i < layout[g][1].length; i++) {
+      d = byId[layout[g][1][i]];
+      d.labelEl.innerHTML = (simpleMode && SIMPLE_LABEL[d.id]) || d.label;
+      if (i % COLS == 0) row = panel.insertRow(-1);
+      row.appendChild(d.cell);
+    }
+    while (row.cells.length < COLS) row.insertCell(-1).className = "dial";
+  }
+  document.getElementById("bMore").value = simpleMode ? "SHOW ALL KNOBS" : "SHOW FEWER KNOBS";
+}
+buildPanel();
+document.getElementById("bMore").onclick = function () { simpleMode = !simpleMode; buildPanel(); };
+
+// build the preset grid
+(function () {
+  var t = document.getElementById("presets"), COLS = 4, i, row, th, b;
+  th = document.createElement("th");
+  th.colSpan = COLS; th.innerHTML = "[ 1. PICK A FLOWER ]";
+  t.insertRow(-1).appendChild(th);
+  for (i = 0; i < PRESETS.length; i++) {
+    if (i % COLS == 0) row = t.insertRow(-1);
+    b = document.createElement("input");
+    b.type = "button"; b.value = PRESETS[i][0];
+    b.onclick = (function (n) { return function () { applyPreset(n); }; })(i);
+    row.insertCell(-1).appendChild(b);
+    presetBtns.push(b);
+  }
+  while (row.cells.length < COLS) row.insertCell(-1);
+})();
+
+// ---------- flower model (point cloud: x y z nx ny nz type) ----------
+// types: 0..NB-1 = petal colour bands (base -> tip), NB = centre, NB+1 = stem and leaves
+// NB+2 = radar grid. Colours NLAYERS..2*NLAYERS-1 are bright versions, used for outlines.
+var NB = 5, T_CENTER = NB, T_STEM = NB + 1, T_GRID = NB + 2, T_VEIN = NB + 3, T_RIB = NB + 4, T_SEED = NB + 5, NLAYERS = NB + 6;
+
+var ST = 9;   // numbers per point: x y z nx ny nz type part reveal
+// growth animation: every point belongs to a part. A part either scales up from its
+// attachment point, or (the stem) is revealed from the bottom up.
+// kinds: 0 centre dome, 1 petal, 2 leaf, 3 trumpet, 4 stamens, 5 stem, 6 radar grid
+// hx,hy,hz = the point a part is attached at (its hinge); ca,sa = which way it points out from the flower
+var PARTS = [], EXTRA = [];   // EXTRA: (radius, height) pairs the closed bud can reach, for the camera
+function newPart(kind, hx, hy, hz, ang, t0, j, f, lt) {
+  PARTS.push({ k: kind, hx: hx, hy: hy, hz: hz, ca: Math.cos(ang || 0), sa: Math.sin(ang || 0), an: (((ang || 0) % 6.2832) + 6.2832) % 6.2832, t0: t0 || 0, j: j || 0, f: f || 0, lt: lt || 0 });
+  return PARTS.length - 1;
+}
+// growable typed buffer the model is written into
+var OUT = {
+  buf: new Float32Array(1 << 20), n: 0,
+  push: function (a, b, c, d, e, f, g, pid, rv) {
+    var n = this.n, B = this.buf;
+    if (n + ST > B.length) { B = new Float32Array(B.length * 2); B.set(this.buf); this.buf = B; }
+    B[n] = a; B[n + 1] = b; B[n + 2] = c; B[n + 3] = d; B[n + 4] = e; B[n + 5] = f; B[n + 6] = g; B[n + 7] = pid; B[n + 8] = rv;
+    this.n = n + ST;
+  }
+};
+// which subdivision level sample i (of n) belongs to; 5 = not on a mesh line
+function meshLevel(i, n, maxL) {
+  for (var L = 0; L <= maxL; L++) {
+    var step = n / (1 << L);
+    if (step < 1) break;
+    if (Math.round(Math.round(i / step) * step) === i) return L;
+  }
+  return 5;
+}
+// 0, 1/2, 1/4, 3/4, 1/8 ... : the order you get by cutting a circle in half again and again
+function halving(n) { var r = 0, b = 0.5; while (n) { if (n & 1) r += b; n >>= 1; b *= 0.5; } return r; }
+// surface address of a sample: u = along the part (base -> tip), v = across it, each 0..63
+function addr(i, n, j, m) {
+  var ui = Math.min(63, (i / n * 64) | 0), vi = Math.min(63, (j / m * 64) | 0);
+  return (ui * 64 + vi + 0.5) / 4096;
+}
+var seed = 1;
+function rnd() {
+  seed = (seed + 0x6D2B79F5) | 0;
+  var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// q: L Wd t0 c cup point bulge ruffle twist r0 ang ox oy oz
+function addPetal(out, type, q, nu, nv) {
+  var n1 = nv + 1, px = [], py = [], pz = [], ax = [], ay = [];
+  var i, j, u, a, r, h, w, v, lat, d, k, zc;
+  var hgx = q.ox + q.r0 * Math.cos(q.ang), hgz = q.oz - q.r0 * Math.sin(q.ang);
+  var pidx = newPart(q.kind, hgx, q.oy, hgz, q.ang, q.t0, q.j, q.f, q.lt);
+  EXTRA.push(Math.sqrt(hgx * hgx + hgz * hgz) + 0.35 * q.L, q.oy + q.L);
+  var L = q.L, c = q.c, t0 = q.t0, wmax = q.Wd * L * 0.5, kap = q.cup * 1.3 / wmax;
+  for (i = 0; i <= nu; i++) {
+    u = i / nu; a = t0 + c * u;
+    if (Math.abs(c) < 0.001) { r = L * u * Math.cos(t0); h = L * u * Math.sin(t0); }
+    else { r = L * (Math.sin(a) - Math.sin(t0)) / c; h = L * (Math.cos(t0) - Math.cos(a)) / c; }
+    w = wmax * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, q.bulge))), q.point);
+    if (q.serr > 0) w *= 1 + q.serr * 0.2 * (u * 12 - Math.floor(u * 12) - 0.5);   // saw-tooth edge
+    var nxa = -Math.sin(a), nya = Math.cos(a);
+    var tw = q.twist * u, ctw = Math.cos(tw), stw = Math.sin(tw);
+    ax.push(nxa); ay.push(nya);
+    for (j = 0; j <= nv; j++) {
+      v = j / nv * 2 - 1; lat = v * w;
+      if (q.cup < 0.01) { zc = lat; d = 0; }
+      else { zc = Math.sin(lat * kap) / kap; d = (1 - Math.cos(lat * kap)) / kap; }
+      if (q.ruffle > 0) d += q.ruffle * 0.12 * L * v * v * u * Math.sin(u * 17 + v * 4);
+      var z2 = zc * ctw - d * stw, d2 = zc * stw + d * ctw;
+      var rr2 = r, hh2 = h, nxb = nxa, nyb = nya;
+      if (q.notch > 0) {   // the middle of the petal stops short of the tip, leaving two lobes
+        var ue = u * (1 - q.notch * 0.22 * (1 - Math.abs(v)) * (1 - Math.abs(v))), ae = t0 + c * ue;
+        if (Math.abs(c) < 0.001) { rr2 = L * ue * Math.cos(t0); hh2 = L * ue * Math.sin(t0); }
+        else { rr2 = L * (Math.sin(ae) - Math.sin(t0)) / c; hh2 = L * (Math.cos(t0) - Math.cos(ae)) / c; }
+        nxb = -Math.sin(ae); nyb = Math.cos(ae);
+      }
+      px.push(q.r0 + rr2 + nxb * d2);
+      py.push(hh2 + nyb * d2);
+      pz.push(z2);
+    }
+  }
+  var ca = Math.cos(q.ang), sa = Math.sin(q.ang);
+  var lvl, kv = 1 + Math.round((q.veins || 0) * 4), tyj, uq, vq, fq;
+  for (i = 0; i <= nu; i++) {
+    var i0 = Math.max(0, i - 1), i1 = Math.min(nu, i + 1);
+    var ty = type < 0 ? Math.min(NB - 1, Math.floor(i / nu * NB)) : type;
+    for (j = 0; j <= nv; j++) {
+      var j0 = Math.max(0, j - 1), j1 = Math.min(nv, j + 1);
+      var a1 = i1 * n1 + j, a0 = i0 * n1 + j, b1 = i * n1 + j1, b0 = i * n1 + j0;
+      var ux = px[a1] - px[a0], uy = py[a1] - py[a0], uz = pz[a1] - pz[a0];
+      var vx = px[b1] - px[b0], vy = py[b1] - py[b0], vz = pz[b1] - pz[b0];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      var len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      if (len < 1e-9) { nx = ax[i]; ny = ay[i]; nz = 0; }
+      else { nx /= len; ny /= len; nz /= len; }
+      k = i * n1 + j;
+      tyj = ty; uq = i / nu; vq = j / nv * 2 - 1;
+      if (q.veins > 0 && uq > 0.05 && uq < 0.5 + 0.45 * q.veins) {            // veins fanning out along the petal
+        fq = Math.round(vq * kv);
+        if (Math.abs(fq) < kv && Math.abs(vq * kv - fq) < 0.045 * kv) tyj = T_VEIN;
+      }
+      if (q.spots > 0 && uq > 0.08 && uq < 0.7) {                              // freckles
+        var cu = Math.floor(uq * 14), cv = Math.floor((vq + 1) * 4.5);
+        if ((Math.imul(cu * 73856093 ^ cv * 19349663 ^ pidx * 83492791, 2654435761) >>> 0) % 100 < q.spots * 45) {
+          var fu = uq * 14 - cu - 0.5, fv = (vq + 1) * 4.5 - cv - 0.5;
+          if (fu * fu + fv * fv < 0.11) tyj = T_VEIN;
+        }
+      }
+      if (q.ribs) {                                                             // leaf midrib and side ribs
+        fq = uq * 8 - Math.abs(vq) * 1.2; fq -= Math.floor(fq);
+        if (Math.abs(vq) < 0.07 || (fq < 0.09 && uq > 0.1 && uq < 0.92)) tyj = T_RIB;
+      }
+      out.push(px[k] * ca + pz[k] * sa + q.ox, py[k] + q.oy, -px[k] * sa + pz[k] * ca + q.oz,
+               nx * ca + nz * sa, ny, -nx * sa + nz * ca, tyj, pidx,
+               (lvl = Math.min(meshLevel(i, nu, 4), meshLevel(j, nv, 3))) < 5 ? -(lvl + 1) - addr(i, nu, j, nv) : addr(i, nu, j, nv));
+    }
+  }
+}
+
+function stemX(t, S) { return P.bend * S * Math.sin(t * 3); }
+
+// s = samples per model unit
+function buildPoints(s, budget, withGrid) {
+  var out = OUT, N = P.petals, i, j, k, n;
+  out.n = 0;
+  // growth timeline: stem 0..35%, then the middle, then petal rings from the outside in
+  PARTS = []; EXTRA = [];
+  var pDome = newPart(0, 0, 0, 0), pCor = newPart(3, 0, 0, 0), pSta = newPart(4, 0, 0, 0), pStem = newPart(5, 0, 0, 0);
+  var D2R = Math.PI / 180;
+  seed = 12345;   // same "wild" variation on every rebuild
+  var est = 0;
+  for (j = 0; j < P.layers; j++) { var sc = Math.pow(P.inSize, j); est += N * (P.length * sc * s) * (P.width * P.length * sc * s); }
+  est += 3.14 * P.pad * P.pad * s * s;
+  if (est > budget) s *= Math.sqrt(budget / est);
+
+  // petals
+  for (j = 0; j < P.layers; j++) {
+    var Lj = P.length * Math.pow(P.inSize, j);
+    var tj = Math.max(-0.7, Math.min(1.54, (P.open + j * P.inLift) * D2R));
+    for (i = 0; i < N; i++) {
+      var r1 = rnd() - 0.5, r2 = rnd() - 0.5, r3 = rnd() - 0.5;
+      var L = Lj * (1 + P.jitter * 0.3 * r1);
+      addPetal(out, -1, {
+        L: L, Wd: P.width, t0: tj + P.jitter * 0.35 * r2, c: P.curl * D2R, cup: P.cup,
+        point: P.point, bulge: P.bulge, ruffle: P.ruffle, twist: P.twist * D2R,
+        r0: P.center * 0.85,
+        ang: (i + j * P.stagger + P.jitter * 0.5 * r3) * 2 * Math.PI / N,
+        ox: 0, oy: 0.01 * j, oz: 0, notch: P.notch, veins: P.veins, spots: P.spots,
+        kind: 1, j: j, f: halving(i)
+      }, Math.max(8, Math.ceil(L * s)), Math.max(4, Math.ceil(P.width * L * s)));
+    }
+  }
+
+  // sepals: small green leaves under the petals
+  for (i = 0; i < P.sepals; i++) {
+    var sepL = 0.3 * P.length + 0.12;
+    addPetal(out, T_STEM, {
+      L: sepL, Wd: 0.5, t0: -0.35, c: -0.7, cup: 0.4, point: 1.3, bulge: 1.0, ruffle: 0, twist: 0,
+      r0: P.center * 0.5, ang: (i + 0.5) * 2 * Math.PI / P.sepals, ox: 0, oy: -0.02, oz: 0,
+      kind: 1, j: 0, f: halving(i)
+    }, Math.max(8, Math.ceil(sepL * s)), Math.max(4, Math.ceil(0.5 * sepL * s)));
+  }
+
+  // center dome
+  var cr = P.center, dm = P.dome;
+  var nt = Math.ceil(cr * 1.7 * Math.max(1, dm) * s) + 4, np = Math.ceil(cr * 6.5 * s) + 8;
+  var lvl;
+  for (i = 0; i <= nt; i++) {
+    var th = i / nt * Math.PI / 2, st = Math.sin(th), ct = Math.cos(th);
+    for (k = 0; k < np; k++) {
+      var ph = k / np * Math.PI * 2, cp = Math.cos(ph), sp = Math.sin(ph);
+      var nx = st * cp, ny = ct / dm, nz = st * sp, len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+      var sb = 0, stype = T_CENTER;
+      if (P.seeds > 0) {   // two families of crossing spirals, like a sunflower head: raised seeds, dark gaps
+        var rq = i / nt;
+        sb = Math.cos(8 * ph + (6 + 14 * P.seeds) * rq * rq) * Math.cos(13 * ph - (9 + 20 * P.seeds) * rq * rq) * Math.min(1, rq * 4);
+        if (sb < 0) stype = T_SEED;
+        sb *= cr * 0.008 * P.seeds;
+      }
+      out.push(cr * st * cp + sb * nx / len, cr * dm * ct + sb * ny / len, cr * st * sp + sb * nz / len, nx / len, ny / len, nz / len, stype, pDome, (lvl = Math.min(meshLevel(i, nt, 2), meshLevel(k, np, 3))) < 5 ? -(lvl + 1) - addr(i, nt, k, np) : addr(i, nt, k, np));
+    }
+  }
+
+  // trumpet (corona)
+  var hc = P.corona;
+  if (hc > 0) {
+    var rc0 = cr + 0.02, fl = P.flare * hc * 0.9;
+    nt = Math.ceil(hc * 1.4 * s) + 4; np = Math.ceil(6.5 * (rc0 + fl) * s) + 8;
+    for (i = 0; i <= nt; i++) {
+      var t = i / nt, rr = rc0 + fl * t * t, dr = 2 * fl * t;
+      var nl = Math.sqrt(hc * hc + dr * dr);
+      for (k = 0; k < np; k++) {
+        var ph2 = k / np * Math.PI * 2, c2 = Math.cos(ph2), s2 = Math.sin(ph2);
+        out.push(rr * c2, t * hc + 0.03 * hc * t * Math.sin(6 * ph2), rr * s2,
+                 hc * c2 / nl, -dr / nl, hc * s2 / nl, T_CENTER, pCor, (lvl = Math.min(meshLevel(i, nt, 2), meshLevel(k, np, 3))) < 5 ? -(lvl + 1) - addr(i, nt, k, np) : addr(i, nt, k, np));
+      }
+    }
+  }
+
+  // stamens
+  n = P.stamens;
+  if (n > 0) {
+    var sl = 0.55 * P.length, y0 = cr * dm * 0.7, ns2 = Math.ceil(sl * 1.5 * s) + 6;
+    for (k = 0; k < n; k++) {
+      var pa = k * 2 * Math.PI / n + 0.3, ca2 = Math.cos(pa), sa2 = Math.sin(pa), ex = 0, ey = 0;
+      for (i = 0; i <= ns2; i++) {
+        var t2 = i / ns2;
+        ex = sl * (0.25 * t2 + 0.35 * t2 * t2) + cr * 0.3; ey = y0 + sl * 0.9 * t2;
+        out.push(ex * ca2, ey, ex * sa2, ca2 * 0.7, 0.7, sa2 * 0.7, T_CENTER, pSta, -1 - addr(i, ns2, 0, 1));
+      }
+      var ar = 0.04, na2 = Math.ceil(ar * 3.2 * s) + 4;
+      for (i = 0; i <= na2; i++) {
+        var th2 = i / na2 * Math.PI, st2 = Math.sin(th2), ct2 = Math.cos(th2);
+        for (j = 0; j < na2 * 2; j++) {
+          var p2 = j / (na2 * 2) * Math.PI * 2, bx = st2 * Math.cos(p2), bz = st2 * Math.sin(p2);
+          out.push(ex * ca2 + ar * bx, ey + ar * ct2, ex * sa2 + ar * bz, bx, ct2, bz, T_CENTER, pSta, -1 - addr(1, 1, 0, 1));
+        }
+      }
+    }
+  }
+
+  // stem
+  var S = P.stem;
+  if (S > 0) {
+    var ns = Math.ceil(S * s) + 6, na = Math.max(8, Math.ceil(0.3 * s));
+    for (i = 0; i <= ns; i++) {
+      var t3 = i / ns;
+      for (k = 0; k < na; k++) {
+        var q = k / na * Math.PI * 2;
+        out.push(stemX(t3, S) + 0.045 * Math.cos(q), -t3 * S, 0.045 * Math.sin(q),
+                 Math.cos(q), 0, Math.sin(q), T_STEM, pStem, 1 - t3);
+      }
+    }
+    // leaves
+    for (k = 0; k < P.leaves; k++) {
+      var lt = P.leaves == 1 ? 0.5 : 0.3 + 0.45 * k / (P.leaves - 1);
+      addPetal(out, T_STEM, {
+        L: P.leaf, Wd: P.leafW, t0: 0.6 + (P.leafUp - 34) * D2R, c: -1.4 + (P.leafUp - 34) * 0.02, cup: 0.3, point: 0.8, bulge: 1.2, ruffle: 0, twist: 0,
+        r0: 0.03, ang: k * 2.4 + 0.5, ox: stemX(lt, S), oy: -lt * S, oz: 0,
+        serr: P.serrate, ribs: P.veins > 0 || P.serrate > 0,
+        kind: 2, lt: lt
+      }, Math.max(8, Math.ceil(P.leaf * s)), Math.max(4, Math.ceil(P.leafW * P.leaf * s)));
+    }
+    // thorns: small hooked cones on the stem
+    for (k = 0; k < P.thorns; k++) {
+      var tt4 = 0.12 + 0.76 * (k + 0.5) / P.thorns, ta = k * 2.4 + 1.1, tcx = Math.cos(ta), tsz = Math.sin(ta);
+      var axx = tcx * 0.94, axy = -0.34, axz = tsz * 0.94;                       // out from the stem and a little down
+      var u1x = -tsz, u1z = tcx;
+      var u2x = axy * u1z, u2y = axz * u1x - axx * u1z, u2z = -axy * u1x;
+      var bx0 = stemX(tt4, S) + 0.04 * tcx, by0 = -tt4 * S, bz0 = 0.04 * tsz, tl = 0.13, tr = 0.04;
+      var nh = Math.ceil(tl * 1.6 * s) + 3, nr = Math.max(6, Math.ceil(tr * 6.3 * s));
+      for (i = 0; i <= nh; i++) {
+        var hh = i / nh, rad = tr * (1 - hh);
+        for (j = 0; j < nr; j++) {
+          var ra = j / nr * 6.2832, rcx = Math.cos(ra), rsx = Math.sin(ra);
+          var tdx = rcx * u1x + rsx * u2x, tdy = rsx * u2y, tdz = rcx * u1z + rsx * u2z;
+          out.push(bx0 + axx * tl * hh + rad * tdx, by0 + axy * tl * hh + rad * tdy, bz0 + axz * tl * hh + rad * tdz,
+                   tdx, tdy, tdz, T_RIB, pStem, 1 - tt4);
+        }
+      }
+    }
+  }
+  // lily pad: a round floating leaf with a notch, under the plant
+  if (P.pad > 0) {
+    var pR = P.pad, py0 = -S - 0.02, pPad = newPart(2, 0, py0, 0, 0, 0, 0, 0, 1), pnr = Math.ceil(pR * s);
+    for (i = 1; i <= pnr; i++) {
+      var prr = pR * i / pnr, pn = Math.ceil(6.3 * prr * s), rim = 0.06 * pR * Math.pow(i / pnr, 6);
+      for (k = 0; k < pn; k++) {
+        var pth = k / pn * 6.2832;
+        if (pth < 0.35) continue;                                              // the notch
+        var pcs = Math.cos(pth), psn = Math.sin(pth), pf = pth * 12 / 6.2832; pf -= Math.floor(pf);
+        var prib = prr > 0.1 && Math.min(pf, 1 - pf) * 0.5236 * prr < 0.012;
+        out.push(prr * pcs, py0 + rim, prr * psn, -0.25 * pcs, 0.97, -0.25 * psn, prib ? T_RIB : T_STEM, pPad,
+                 (lvl = Math.min(meshLevel(i, pnr, 3), meshLevel(k, pn, 3))) < 5 ? -(lvl + 1) - addr(i, pnr, k, pn) : addr(i, pnr, k, pn));
+      }
+    }
+  }
+  if (withGrid) {
+    gridStart = out.n;
+    var pGrid = newPart(6, 0, 0, 0), gy = -P.stem - 0.03, gr, ga;
+    for (gr = 0.5; gr <= 2.51; gr += 0.5) {
+      n = Math.ceil(6.3 * gr * s);
+      for (k = 0; k < n; k++) { ga = k / n * Math.PI * 2; out.push(gr * Math.cos(ga), gy, gr * Math.sin(ga), 0, 1, 0, T_GRID, pGrid, 0); }
+    }
+    n = Math.ceil(2 * s);
+    for (j = 0; j < 12; j++) {
+      ga = j * Math.PI / 6;
+      for (k = 0; k <= n; k++) { gr = 0.5 + 2 * k / n; out.push(gr * Math.cos(ga), gy, gr * Math.sin(ga), 0, 1, 0, T_GRID, pGrid, 0); }
+    }
+  }
+  return out.buf.slice(0, out.n);
+}
+
+// ---------- screen: one canvas; each cell is copied from a small pre-drawn glyph image ----------
+var W = 96, H = 44, FS = 6, DIST = 5, CHAR_ASPECT = 1.67;
+var RAMP_PETAL = ".,-~:;=!*#$@", RAMP_CENTER = ".:coO0@", RAMP_STEM = ".:;|!I";
+var CHARS = "", RAMP_OF_TYPE = [];   // per type: indexes into CHARS, dark -> bright
+(function () {
+  for (var t = 0; t < NLAYERS; t++) {
+    var r = t < NB ? RAMP_PETAL : (t == T_CENTER ? RAMP_CENTER : (t == T_STEM ? RAMP_STEM : (t == T_VEIN ? ".:;!|" : (t == T_RIB ? ".:;/Y" : (t == T_SEED ? ".,:;" : "."))))), a = [];
+    for (var k = 0; k < r.length; k++) {
+      var i = CHARS.indexOf(r.charAt(k));
+      if (i < 0) { CHARS += r.charAt(k); i = CHARS.length - 1; }
+      a.push(i);
+    }
+    RAMP_OF_TYPE.push(a);
+  }
+})();
+function charIndex(ch) { var i = CHARS.indexOf(ch); if (i < 0) { CHARS += ch; i = CHARS.length - 1; } return i; }
+var E_V = charIndex("|"), E_H = charIndex("-"), E_S = charIndex("/"), E_B = charIndex("\\");   // outline characters
+var C_ZERO = charIndex("0"), C_ONE = charIndex("1"), WIRE_L = 2 * NLAYERS;   // wireframe digits, drawn in the screen colour
+// simulation overlay (only while growing): rain, scan beam, glitch ghosts
+var SIM_L0 = WIRE_L + 1, RAIN_HEAD = SIM_L0, RAIN_MID = SIM_L0 + 1, RAIN_DIM = SIM_L0 + 2,
+    GHOST_C = SIM_L0 + 3, GHOST_R = SIM_L0 + 4, SCAN_L = SIM_L0 + 5;
+var RAIN_CH = [];
+(function () { var s = "0123456789ABCDEF<>[]{}=+*#%&$@?:;/|"; for (var i = 0; i < s.length; i++) RAIN_CH.push(charIndex(s.charAt(i))); })();
+var WIRE_CH = [charIndex("#"), charIndex("+"), charIndex("="), charIndex(":"), charIndex(".")];   // mesh lines, coarse -> fine
+var NCH = CHARS.length;
+var stage = document.getElementById("stage");
+var cv = document.createElement("canvas"), cvx = cv.getContext("2d");
+cv.style.display = "block";
+stage.appendChild(cv);
+var glow = document.createElement("canvas"), glx = glow.getContext("2d");
+glow.className = "glow";
+stage.appendChild(glow);
+var scan = document.createElement("div");
+scan.id = "scan";
+stage.appendChild(scan);
+var hud = [];
+(function () {
+  var pos = [["left", "top"], ["right", "top"], ["left", "bottom"], ["right", "bottom"]];
+  for (var i = 0; i < 4; i++) {
+    var p = document.createElement("pre");
+    p.className = "hud";
+    p.style[pos[i][0]] = "0"; p.style[pos[i][1]] = "0";
+    p.style.textAlign = pos[i][0];
+    stage.appendChild(p); hud.push(p);
+  }
+})();
+(function () {
+  var p = document.createElement("pre");
+  p.className = "hud";
+  p.style.left = "0"; p.style.right = "0"; p.style.top = "42%"; p.style.textAlign = "center";
+  p.style.fontSize = "20px"; p.style.lineHeight = "26px"; p.style.letterSpacing = "4px"; p.style.fontWeight = "bold";
+  stage.appendChild(p); hud.push(p);
+  for (var i = 0; i < hud.length; i++) hud[i].style.display = "none";   // empty readouts stay hidden
+})();
+var simActive = false, simTime = 0, simDt = 0, finaleT = 0, gridStart = 0;
+var rainY = new Float32Array(1), rainV = new Float32Array(1), rainLen = new Uint8Array(1), rainOn = new Uint8Array(1), rowTmp = new Uint16Array(1);
+function initRain() {
+  rainY = new Float32Array(W); rainV = new Float32Array(W); rainLen = new Uint8Array(W); rainOn = new Uint8Array(W); rowTmp = new Uint16Array(W);
+  for (var c = 0; c < W; c++) {
+    rainY[c] = -(rnd32() % H);
+    rainV[c] = 0.35 + (rnd32() % 100) / 100 * 0.9;            // screens per second
+    rainLen[c] = 6 + rnd32() % ((H >> 2) + 1);
+    rainOn[c] = rnd32() % 100 < 55 ? 1 : 0;
+  }
+}
+var SIM_LOG = [
+  [0.00, "BOOT SIMULACRA-OS v2.000 ............ OK"],
+  [0.03, "MOUNT /DEV/GARDEN ................... OK"],
+  [0.06, "Y2K COMPLIANCE CHECK ................ PASSED (PROBABLY)"],
+  [0.10, "LOADING NATURE.EXE (4 FLOPPIES) ..... OK"],
+  [0.15, "EXTRUDING STEM FROM POLYGON SOUP"],
+  [0.22, "PHOTOSYNTHESIS DRIVER NOT FOUND. FAKING IT"],
+  [0.30, "UNFOLDING LEAVES.DLL"],
+  [0.36, "STEM COMPILED. 0 ERRORS, 3 EXISTENTIAL WARNINGS"],
+  [0.42, "DOWNLOADING PETALS @ 56K ............"],
+  [0.50, "WARNING: ORIGINAL FLOWER NOT FOUND"],
+  [0.56, "USING COPY OF A COPY OF A COPY"],
+  [0.64, "RENDERING BEAUTY (SIMULATED)"],
+  [0.72, "INJECTING SCENT.WAV ... NO SOUND CARD"],
+  [0.80, "THE MAP NOW PRECEDES THE GARDEN"],
+  [0.88, "HYPERREAL BLOOM IMMINENT"],
+  [0.95, "DELETING THE REAL ................... OK"],
+  [1.00, "BLOOM COMPLETE. WELCOME TO THE DESERT OF THE REAL."]
+];
+var hudText = ["", "", "", "", ""], hudT = 0, fpsCount = 0, fpsT = 0, fpsShown = 0;
+var scr = new Uint8Array(1), scrActive = false;   // per cell: frames of "decode" scramble left
+var rngState = 88172645;
+function rnd32() { rngState ^= rngState << 13; rngState ^= rngState >>> 17; rngState ^= rngState << 5; return rngState >>> 0; }
+function startDecode(force) {
+  if (!fx.decode && !force) return;
+  for (var i = 0; i < scr.length; i++) scr[i] = 2 + rnd32() % 15;
+  scrActive = true; needsRender = true;
+}
+function pad(s, n) { s = String(s); while (s.length < n) s = " " + s; return s; }
+function updateHud() {
+  var t = ["", "", "", "", ""], sim = grow < 1 || finaleT > 0, i;
+  var a = ((angle * 180 / Math.PI) % 360 + 360) % 360, pct = Math.round(grow * 100);
+  var name = activePreset >= 0 ? PRESETS[activePreset][0] : "CUSTOM";
+  var view = "ROT  " + pad(a.toFixed(1), 5) + "\nTILT " + pad(P.tilt.toFixed(1), 5) + "\nZOOM " + pad("x" + P.zoom.toFixed(2), 5);
+  if (sim) {
+    var bar = "", np = 0, nd = 0, nl = 0, ld = 0, pp, tt;
+    for (i = 0; i < 24; i++) bar += i < Math.round(grow * 24) ? "#" : "-";
+    growParams(grow); np = gPetN; nd = gPetDone; nl = gLeafN; ld = gLeafDone;
+    function st(v) { return v >= 1 ? "OK" : (v <= 0 ? "WAIT" : Math.round(v * 100) + "%"); }
+    t[0] = (fx.sim ? "SIMULACRA-OS v2.000  [Y2K READY]\n" : "") + "> SPECIMEN : " + name +
+           "\n> STATUS   : " + (grow < 1 ? (growPlaying ? "GROWING " : "PAUSED ") + pct + "%" : "BLOOM COMPLETE") +
+           "\n  [" + bar + "]\n" +
+           (P.stem > 0 ? "> STEM ........ " + st(gStem) + "\n" : "") +
+           (nl ? "> LEAVES ...... " + (ld >= nl ? "OK" : ld + "/" + nl) + "\n" : "") +
+           "> MESH ........ " + (gBud >= 1 ? "OK" : (gBud <= 0 ? "WAIT" : "LOD " + Math.min(4, Math.floor(gBud * 5)) + "/4")) + "\n" +
+           "> RENDER ...... " + (nd >= np ? "OK" : nd + "/" + np + " PETALS");
+    if (fx.sim) {
+    // the clock runs out as the flower finishes
+    var rem = Math.round((1 - grow) * 59), sec = 59 - rem;
+    t[1] = "REAL      " + pad(100 - pct, 3) + "%\nHYPERREAL " + pad(pct, 3) + "%\nCOPIES   " + pad(Math.floor(grow * grow * 9999), 5) + "\n" +
+           (rem > 0 ? "31-12-1999 23:59:" + (sec < 10 ? "0" : "") + sec : "01-01-2000 00:00:00") +
+           (fx.hud ? "\n" + view : "");
+    // system log, newest line typed out
+    var shown = [], k;
+    for (k = 0; k < SIM_LOG.length; k++) if (SIM_LOG[k][0] <= grow) shown.push(k);
+    var lines = [];
+    for (i = Math.max(0, shown.length - 7); i < shown.length; i++) {
+      k = shown[i];
+      var txt = SIM_LOG[k][1];
+      if (i == shown.length - 1 && k + 1 < SIM_LOG.length) {
+        var fr = (grow - SIM_LOG[k][0]) / (SIM_LOG[k + 1][0] - SIM_LOG[k][0]) * 2.5;
+        if (fr < 1) txt = txt.substr(0, Math.floor(txt.length * fr));
+        txt += ((simTime * 3) | 0) & 1 ? "_" : " ";
+      }
+      lines.push("> " + txt);
+    }
+    t[2] = lines.join("\n");
+    if (!isNarrow()) {
+      var hx = "0123456789ABCDEF", base = ((simTime * 30) | 0) * 8, b;
+      for (i = 0; i < 6; i++) {
+        var adr = (base + i * 8) & 0xFFFF, ln = "0x" + hx[adr >> 12] + hx[(adr >> 8) & 15] + hx[(adr >> 4) & 15] + hx[adr & 15] + " ";
+        for (b = 0; b < 8; b++) { var v = rnd32(); ln += " " + hx[v & 15] + hx[(v >> 4) & 15]; }
+        t[3] += (i ? "\n" : "") + ln;
+      }
+    }
+    if (grow < 0.07) { var msg = "WAKE UP, FLOWER..."; t[4] = msg.substr(0, Math.ceil(msg.length * Math.min(1, grow / 0.05))); }
+    else if (grow < 0.13) t[4] = "THE GARDEN HAS YOU.";
+    else if (grow >= 1) t[4] = "THERE IS NO FLOWER.";
+    } else if (fx.hud) t[1] = view;
+  } else if (fx.hud) {
+    t[0] = "> SPECIMEN : " + name + "\n> STATUS   : STABLE";
+    t[1] = view;
+    t[2] = "PETALS " + (P.petals * P.layers) + "  RINGS " + P.layers + "\nPOINTS " + (model ? model.length / ST : 0);
+    t[3] = "GRID " + W + "x" + H + "\n" + (fpsShown ? fpsShown + " FPS" : "IDLE");
+  }
+  for (i = 0; i < 5; i++) if (t[i] !== hudText[i]) { hudText[i] = t[i]; hud[i].textContent = t[i]; hud[i].style.display = t[i] ? "" : "none"; }
+}
+
+// everything layered over the picture while the simulation runs
+function simPass(w, hgt) {
+  var inten = grow < 1 ? Math.min(1, (1 - grow) * 1.6 + 0.15) : finaleT / 2.5 * 0.4;   // rain thins toward the end
+  var c, k, row, o, cd, L, cells = w * hgt, tick = (simTime * 12) | 0;
+  // digital rain, behind the flower
+  for (c = 0; c < w; c++) {
+    rainY[c] += rainV[c] * hgt * simDt;
+    if (rainY[c] - rainLen[c] > hgt) { rainY[c] = -(rnd32() % (hgt >> 1)); rainOn[c] = rnd32() % 100 < inten * 60 ? 1 : 0; }
+    if (!rainOn[c]) continue;
+    var head = Math.floor(rainY[c]), len = rainLen[c];
+    for (k = 0; k < len; k++) {
+      row = head - k;
+      if (row < 0) break;
+      if (row >= hgt) continue;
+      o = row * w + c;
+      if (code[o]) continue;
+      var lay = k == 0 ? RAIN_HEAD : (k < len * 0.35 ? RAIN_MID : RAIN_DIM);
+      var hh = (Math.imul(o + 1, 73856093) ^ Math.imul((tick >> (k ? 3 : 0)) + c, 19349663)) >>> 0;
+      code[o] = 1 + lay * NCH + RAIN_CH[hh % RAIN_CH.length];
+    }
+  }
+  // scan beam sweeping bottom to top
+  var sr = hgt - 1 - Math.floor(((simTime * 0.45) % 1) * hgt);
+  if (sr >= 0 && sr < hgt) {
+    for (c = 0; c < w; c++) {
+      o = sr * w + c; cd = code[o];
+      if (!cd) code[o] = 1 + RAIN_MID * NCH + E_H;
+      else if (cd <= SIM_L0 * NCH) code[o] = 1 + SCAN_L * NCH + (cd - 1) % NCH;
+    }
+  }
+  // white flash the moment the bloom completes
+  if (finaleT > 2.3) for (o = 0; o < cells; o++) { cd = code[o]; if (cd && cd <= SIM_L0 * NCH) code[o] = 1 + SCAN_L * NCH + (cd - 1) % NCH; }
+  // glitch bursts: torn rows + red/cyan ghost copies
+  var gh = Math.imul((simTime * 9) | 0, 2654435761) >>> 0;
+  if (gh % 100 < 10 + 14 * (1 - grow)) {
+    for (k = 0; k < 3; k++) {
+      gh = Math.imul(gh ^ (gh >>> 15), 2246822519) >>> 0;
+      var r0 = gh % hgt, bh = 1 + (gh >>> 8) % 5, sh = ((gh >>> 16) % 25) - 12;
+      if (!sh) continue;
+      for (row = r0; row < hgt && row < r0 + bh; row++) {
+        var base = row * w;
+        rowTmp.set(code.subarray(base, base + w));
+        for (c = 0; c < w; c++) { var s = c - sh; code[base + c] = (s >= 0 && s < w) ? rowTmp[s] : 0; }
+      }
+    }
+    for (o = 3; o < cells - 3; o++) {
+      cd = code[o];
+      if (!cd || cd > SIM_L0 * NCH) continue;
+      var ch = (cd - 1) % NCH, nb = code[o - 3];
+      if (nb === 0 || nb > SIM_L0 * NCH) code[o - 3] = 1 + GHOST_C * NCH + ch;
+      nb = code[o + 3];
+      if (nb === 0 || nb > SIM_L0 * NCH) code[o + 3] = 1 + GHOST_R * NCH + ch;
+    }
+  }
+}
+var cwPx = 4, chPx = 6;              // cell size in device pixels
+var img = null, pix = null;          // frame pixels
+var code = new Uint16Array(1);       // per cell: 0 = empty, else 1 + type * NCH + char index
+var prev = new Uint16Array(1);       // what is on screen now
+var zb = new Float32Array(1);
+var atlas = [];                      // atlas[type * NCH + char] = pixels of that glyph in that colour
+var layerRGB = [];
+
+function fit() {
+  FS = P["char"];
+  var dpr = window.devicePixelRatio || 1;
+  chPx = Math.max(2, Math.round(FS * dpr));
+  cwPx = Math.max(1, Math.round(FS * 0.6 * dpr));
+  CHAR_ASPECT = chPx / cwPx;
+  var narrow = isNarrow(), iw = window.innerWidth, ih = window.innerHeight;
+  document.body.className = narrow ? "narrow" : "";
+  var availW = narrow ? iw - 12 : iw - 334;
+  var availH = narrow ? Math.floor(ih * 0.45) : ih - 14;
+  document.getElementById("side").style.height = (narrow ? ih - availH - 26 : ih - 12) + "px";
+  W = Math.max(20, Math.floor(availW * dpr / cwPx));
+  H = Math.max(10, Math.floor(availH * dpr / chPx));
+  cv.width = W * cwPx; cv.height = H * chPx;
+  cv.style.width = (W * cwPx / dpr) + "px"; cv.style.height = (H * chPx / dpr) + "px";
+  stage.style.width = cv.style.width; stage.style.height = cv.style.height;
+  img = cvx.createImageData(cv.width, cv.height);
+  pix = new Uint32Array(img.data.buffer);
+  pix.fill(0xFF000000);
+  cvx.putImageData(img, 0, 0);
+  code = new Uint16Array(W * H); prev = new Uint16Array(W * H); zb = new Float32Array(W * H);
+  scr = new Uint8Array(W * H); bbuf = new Uint8Array(W * H);
+  initRain();
+  glow.width = Math.max(1, cv.width >> 2); glow.height = Math.max(1, cv.height >> 2);
+  atlasDirty = true; fitDirty = true; needsRender = true;
+}
+
+// draw every glyph once per colour; frames then just copy pixels
+function buildAtlas() {
+  var g = document.createElement("canvas"), i, L, x, y;
+  g.width = cwPx * NCH; g.height = chPx;
+  var c = g.getContext("2d");
+  c.fillStyle = "#000000"; c.fillRect(0, 0, g.width, g.height);
+  c.fillStyle = "#ffffff";
+  c.font = chPx + 'px "Courier New", Courier, monospace';
+  c.textBaseline = "alphabetic"; c.textAlign = "center";
+  for (i = 0; i < NCH; i++) {
+    c.save(); c.beginPath(); c.rect(i * cwPx, 0, cwPx, chPx); c.clip();
+    c.fillText(CHARS.charAt(i), i * cwPx + cwPx / 2, Math.round(chPx * 0.78));
+    c.restore();
+  }
+  var d = c.getImageData(0, 0, g.width, g.height).data, gw = g.width;
+  atlas = [];
+  for (L = 0; L < layerRGB.length; L++) {
+    var R = layerRGB[L][0], G = layerRGB[L][1], B = layerRGB[L][2];
+    for (i = 0; i < NCH; i++) {
+      var a = new Uint32Array(cwPx * chPx);
+      for (y = 0; y < chPx; y++) for (x = 0; x < cwPx; x++) {
+        var al = d[(y * gw + i * cwPx + x) * 4] / 255;
+        a[y * cwPx + x] = 0xFF000000 | (Math.round(B * al) << 16) | (Math.round(G * al) << 8) | Math.round(R * al);
+      }
+      atlas.push(a);
+    }
+  }
+  prev.fill(0xFFFF);   // force every cell to be redrawn
+  atlasDirty = false;
+}
+
+// ---------- colours ----------
+function hsl2rgb(hh, s, l) {
+  s /= 100; l /= 100;
+  var a = s * Math.min(l, 1 - l);
+  function f(n) { var k = (n + hh / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }
+  return [f(0), f(8), f(4)];
+}
+function isMono() { return document.getElementById("cMode").value == "mono"; }
+function applyColors() {
+  var i;
+  layerRGB = [];
+  if (isMono()) {
+    var m = [parseInt(COLOR.substr(1, 2), 16), parseInt(COLOR.substr(3, 2), 16), parseInt(COLOR.substr(5, 2), 16)];
+    for (i = 0; i < NLAYERS; i++) layerRGB.push(m);
+  } else {
+    var a = hsl2rgb(P.hPetal, P.pSat, P.pLite), b = hsl2rgb(P.hTip, P.pSat, P.pLite);
+    for (i = 0; i < NB; i++) {
+      var f = i / (NB - 1);
+      layerRGB.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+    }
+    layerRGB.push(hsl2rgb(P.hCenter, 90, 58));   // same values partColor() uses for the knobs
+    layerRGB.push(hsl2rgb(P.hStem, 80, 45));
+  }
+  // dim grid colour, then a bright copy of every colour for outlines
+  var pc = [parseInt(COLOR.substr(1, 2), 16), parseInt(COLOR.substr(3, 2), 16), parseInt(COLOR.substr(5, 2), 16)];
+  layerRGB[T_GRID] = [pc[0] * 0.45, pc[1] * 0.45, pc[2] * 0.45];
+  var mk = isMono() ? pc : hsl2rgb(P.hPetal, P.pSat, P.pLite), rb = isMono() ? pc : hsl2rgb(P.hStem, 80, 45), sdc = isMono() ? pc : hsl2rgb(P.hCenter, 90, 58);
+  layerRGB[T_VEIN] = [mk[0] * 0.5, mk[1] * 0.5, mk[2] * 0.5];                                              // petal veins and spots: darker petal colour
+  layerRGB[T_RIB] = [rb[0] + (255 - rb[0]) * 0.4, rb[1] + (255 - rb[1]) * 0.4, rb[2] + (255 - rb[2]) * 0.4];   // leaf ribs and thorns: paler stem colour
+  layerRGB[T_SEED] = [sdc[0] * 0.5, sdc[1] * 0.5, sdc[2] * 0.5];                                           // gaps between seeds: darker centre colour
+  for (i = 0; i < NLAYERS; i++) {
+    var q = layerRGB[i];
+    layerRGB.push([q[0] + (255 - q[0]) * 0.5, q[1] + (255 - q[1]) * 0.5, q[2] + (255 - q[2]) * 0.5]);
+  }
+  layerRGB.push([pc[0] + (255 - pc[0]) * 0.25, pc[1] + (255 - pc[1]) * 0.25, pc[2] + (255 - pc[2]) * 0.25]);   // WIRE_L
+  layerRGB.push([pc[0] + (255 - pc[0]) * 0.75, pc[1] + (255 - pc[1]) * 0.75, pc[2] + (255 - pc[2]) * 0.75]);   // RAIN_HEAD
+  layerRGB.push([pc[0] * 0.7, pc[1] * 0.7, pc[2] * 0.7]);       // RAIN_MID
+  layerRGB.push([pc[0] * 0.3, pc[1] * 0.3, pc[2] * 0.3]);       // RAIN_DIM
+  layerRGB.push([0, 255, 255]);                                  // GHOST_C
+  layerRGB.push([255, 40, 90]);                                  // GHOST_R
+  layerRGB.push([255, 255, 255]);                                // SCAN_L
+  atlasDirty = true; needsRender = true;
+}
+
+// ---------- auto-fit: largest scale at which nothing is cut off, at any spin angle ----------
+function computeFit(m, closed) {
+  var T = P.tilt * Math.PI / 180, ct = Math.cos(T), st = Math.sin(T);
+  var maxV = 1e-6, maxX = 1e-6, i, c;
+  function acc(rho, y) {
+    for (c = -1; c <= 1; c += 2) {
+      var z1 = rho * c, d = DIST - (y * st + z1 * ct);
+      var v = Math.abs(y * ct - z1 * st) / Math.max(0.2, d);
+      if (v > maxV) maxV = v;
+    }
+    var a = DIST - y * st, b = rho * ct, q = a * a - b * b;
+    var hx = rho / Math.sqrt(Math.max(0.04, q));
+    if (hx > maxX) maxX = hx;
+  }
+  for (i = 0; i < m.length; i += ST) acc(Math.sqrt(m[i] * m[i] + m[i + 2] * m[i + 2]), m[i + 1]);
+  if (closed) for (i = 0; i < EXTRA.length; i += 2) acc(EXTRA[i], EXTRA[i + 1]);
+  return Math.min((H / 2 - 1.5) / maxV, (W / 2 - 1.5) / (maxX * CHAR_ASPECT));
+}
+
+// ---------- renderer ----------
+var coarse = null, model = null, fitClosedK = 1, fitK = 1, builtK = 0, modelStale = true;
+var angle = 0, paused = false, lastT = 0;
+var grow = 1, growPlaying = false, PE = new Float32Array(1), PV = new Float32Array(1);
+function setGrow(v) {
+  grow = v < 0 ? 0 : (v > 1 ? 1 : v);
+  document.getElementById("grow").value = Math.round(grow * 1000);
+  document.getElementById("growPct").innerHTML = Math.round(grow * 100) + "%";
+  needsRender = true;
+}
+
+// ---------- growth choreography ----------
+// The plant is animated, not just revealed:
+//   stem    pushes up out of the ground carrying the bud on its tip, swaying as it goes
+//   leaves  start folded against the stem and swing down as the tip passes them
+//   bud     petals form closed and upright, twisted round each other
+//   bloom   ring by ring (outside first) each petal swings open on its hinge with a little spring, untwisting
+//   last    trumpet rises, stamens push out
+// Per part and per frame: PE scale, PV stem reveal, PM wireframe?, PX what to apply (1 hinge+scale, 2 twist, 4 ride the stem tip)
+// PL mesh level being shown (-1 = solid), PB block size in cells, PQ number of brightness steps (0 = all)
+var PL = new Int8Array(1), PB = new Uint8Array(1), PQ = new Uint8Array(1), bbuf = new Uint8Array(1);
+var PM = new Uint8Array(1), PX = new Uint8Array(1), PCD = new Float32Array(1), PSD = new Float32Array(1),
+    PCT = new Float32Array(1), PSTW = new Float32Array(1);
+var fxT = 0, waveT = 0, PSI = new Uint8Array(1), PGX = new Float32Array(1), PGZ = new Float32Array(1);   // effect clock, finale pulse, fractal depth per part
+var gHX = 0, gHY = 0, gSway = 0, gStem = 0, gBud = 0, gPetN = 0, gPetDone = 0, gLeafN = 0, gLeafDone = 0;
+function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+function smooth(v) { return v * v * (3 - 2 * v); }
+function easeBack(v) { var u = v - 1; return 1 + 2.1 * u * u * u + 1.1 * u * u; }   // overshoots a little, then settles
+function growParams(g) {
+  var np = PARTS.length, S = P.stem, hasStem = S > 0, i, p, tt, tb, dc, tw;
+  if (PE.length < np) {
+    PE = new Float32Array(np); PV = new Float32Array(np); PM = new Uint8Array(np); PX = new Uint8Array(np);
+    PCD = new Float32Array(np); PSD = new Float32Array(np); PCT = new Float32Array(np); PSTW = new Float32Array(np);
+    PL = new Int8Array(np); PB = new Uint8Array(np); PQ = new Uint8Array(np); PSI = new Uint8Array(np); PGX = new Float32Array(np); PGZ = new Float32Array(np);
+  }
+  var sEnd = hasStem ? 0.30 : 0, bs = hasStem ? 0.08 : 0, be = hasStem ? 0.50 : 0.40, oe = 0.97, nl = P.layers;
+  gStem = hasStem ? clamp01(g / sEnd) : 1;
+  gHX = hasStem ? stemX(1 - gStem, S) : 0;          // where the stem tip is right now
+  gHY = hasStem ? -(1 - gStem) * S : 0;
+  gSway = hasStem && gStem < 1 ? 0.1 * S * (1 - gStem) * Math.sin(g * 75) : 0;
+  gBud = clamp01((g - bs) / (be - bs));
+  gPetN = gPetDone = gLeafN = gLeafDone = 0;
+  var ride = gStem < 1 ? 4 : 0, fxG = clamp01((1 - g) / 0.1), sweepA = (fxT * 2.2) % 6.2832, sd2, ex;
+  for (i = 0; i < np; i++) {
+    p = PARTS[i];
+    var e = 1, pv = 2, wire = 0, fl = 0, cd = 1, sd = 0, tc = 1, ts = 0, lod = -1, bsz = 1, qn = 0, gen = -1, si = 0;
+    switch (p.k) {
+      case 0:   // centre
+        e = smooth(gBud); gen = gBud; fl = (e < 1 ? 1 : 0) | ride; break;
+      case 1:   // petal: form closed, then swing open
+        tt = clamp01(gBud * 1.15 - 0.15 * p.f);
+        tb = clamp01((g - (be + (oe - be) * 0.6 * (p.j + 0.95 * p.f) / nl)) / ((oe - be) * 0.4));
+        e = 0.55 * smooth(tt) + 0.45 * smooth(tb);
+        dc = Math.max(0, 1.47 - p.t0) * (1 - easeBack(tb)); tw = 0.7 * (1 - smooth(tb));
+        cd = Math.cos(dc); sd = Math.sin(dc); tc = Math.cos(tw); ts = Math.sin(tw);
+        fl = ((e < 1 || tb < 1) ? 3 : 0) | ride;
+        // the bud is pure mesh, refining level by level; each petal is rendered as it opens
+        if (tb <= 0) lod = Math.min(4, Math.floor(tt * 5));
+        else if (tb < 0.3) { bsz = 4; qn = 3; }
+        else if (tb < 0.6) { bsz = 2; qn = 6; }
+        // exploded view: while it renders, each petal floats out from the flower, then docks
+        ex = 0.3 * Math.sin(Math.PI * tb);
+        if (ex > 0.001) { fl |= 8; PGX[i] = ex * p.ca; PGZ[i] = -ex * p.sa; }
+        si = tb <= 0 ? 0 : (tb < 0.3 ? 3 : (tb < 0.6 ? 4 : (tb < 0.8 ? 5 : (tb < 1 ? 6 : 0))));
+        gPetN++; if (tb >= 1) gPetDone++;
+        break;
+      case 2:   // leaf: folded up against the stem, swings down
+        tt = clamp01((g - sEnd * (1 - p.lt)) / 0.18); e = smooth(tt); gen = tt;
+        dc = 1 - easeBack(tt); cd = Math.cos(dc); sd = Math.sin(dc);
+        fl = tt < 1 ? 1 : 0;
+        gLeafN++; if (tt >= 1) gLeafDone++;
+        break;
+      case 3:   // trumpet
+        tt = clamp01((g - be) / ((oe - be) * 0.6)); e = smooth(tt); gen = tt; fl = (e < 1 ? 1 : 0) | ride; break;
+      case 4:   // stamens
+        tt = clamp01((g - be - (oe - be) * 0.6) / ((oe - be) * 0.4)); e = smooth(tt); if (tt < 1) lod = 4; fl = (e < 1 ? 1 : 0) | ride; break;
+      case 5:   // stem
+        e = gStem > 0 ? 1 : 0; pv = gStem >= 1 ? 2 : gStem; break;
+    }
+    if (gen >= 0 && gen < 1) {   // centre, leaves, trumpet: same pipeline over their own growth
+      if (gen < 0.6) lod = Math.min(4, Math.floor(gen / 0.6 * 5));
+      else if (gen < 0.75) { bsz = 4; qn = 3; }
+      else if (gen < 0.9) { bsz = 2; qn = 6; }
+      if (gen >= 0.6) si = gen < 0.75 ? 3 : (gen < 0.9 ? 4 : 5);
+    }
+    // radar sweep: a beam turns round the flower; whatever it passes drops back to its hex wireframe for a moment
+    if (fxG > 0 && (p.k == 1 || p.k == 2) && lod < 0 && e > 0) {
+      sd2 = Math.abs(p.an - sweepA); if (sd2 > 3.1416) sd2 = 6.2832 - sd2;
+      if (sd2 < 0.3 * fxG) { lod = 4; bsz = 1; qn = 0; si = 0; }
+    }
+    PL[i] = lod; PB[i] = bsz; PQ[i] = qn; PSI[i] = si;
+    PE[i] = e; PV[i] = pv; PM[i] = wire ? 1 : 0; PX[i] = fl; PCD[i] = cd; PSD[i] = sd; PCT[i] = tc; PSTW[i] = ts;
+  }
+}
+
+function render(K) {
+  var m = model, i, n = (fx.grid || simActive) ? m.length : gridStart;
+  zb.fill(0); code.fill(0);
+  var ca = Math.cos(angle), sa = Math.sin(angle);
+  var T = P.tilt * Math.PI / 180, ct = Math.cos(T), st = Math.sin(T);
+  // spin about y, then tilt about x, as one matrix
+  var m00 = ca, m02 = sa, m10 = sa * st, m11 = ct, m12 = -ca * st, m20 = -sa * ct, m21 = st, m22 = ca * ct;
+  var la = P.light * Math.PI / 180, LX = 0.78 * Math.cos(la), LY = 0.78 * Math.sin(la), LZ = 0.63;
+  var KX = K * CHAR_ASPECT, hw = W / 2, hh = H / 2, w = W, hgt = H;
+  var growing = grow < 1, pid, e, fl = 0, pt, pca = 1, psa = 0, cd = 1, sd = 0, tc = 1, ts = 0, xr, lat, rx, ry, rz, a2;
+  var sway = 0, sS = P.stem, lv, wl = 1, bb = 0, qq;
+  if (growing) { growParams(grow); sway = gSway; bbuf.fill(0); }
+  // surface effects fade out over the last 10% so the finished flower is clean
+  var fxOn = growing || waveT > 0, fxI = growing ? clamp01((1 - grow) / 0.1) : 0;
+  var wavePos = (1 - Math.min(1.2, waveT) / 1.2) * 1.15, tyf, pk, uu, ui, vi, qd, wd, ph, cyv, sdp, ud, vd;
+  for (i = 0; i < n; i += ST) {
+    var x = m[i], y = m[i + 1], z = m[i + 2];
+    var wire = 0;
+    if (growing) {
+      pid = m[i + 7]; e = PE[pid];
+      if (e <= 0) continue;
+      var rvv = m[i + 8];
+      if (PV[pid] < 2) { if (rvv >= PV[pid]) continue; if (PV[pid] - rvv < 0.05) { wire = 2; wl = 1; } }   // stem: only up to its tip
+      else if (PL[pid] >= 0) {                                   // mesh stage: only lines up to the current subdivision level
+        if (rvv >= 0) continue;
+        lv = ((-rvv) | 0) - 1;
+        if (lv > PL[pid]) continue;
+        wl = lv; wire = (lv == PL[pid] && lv > 0) ? 2 : 1;       // the newest level is drawn white
+      }
+      fl = PX[pid];
+      if (fl) {
+        if (fl & 3) {
+          // swing about the hinge, and scale
+          pt = PARTS[pid]; pca = pt.ca; psa = pt.sa; cd = PCD[pid]; sd = PSD[pid];
+          rx = x - pt.hx; ry = y - pt.hy; rz = z - pt.hz;
+          xr = rx * pca - rz * psa; lat = (rx * psa + rz * pca) * e;
+          a2 = (xr * cd - ry * sd) * e; ry = (xr * sd + ry * cd) * e;
+          x = pt.hx + a2 * pca + lat * psa; y = pt.hy + ry; z = pt.hz - a2 * psa + lat * pca;
+          if (fl & 2) { tc = PCT[pid]; ts = PSTW[pid]; a2 = x * tc + z * ts; z = -x * ts + z * tc; x = a2; }   // bud twist
+        }
+        if (fl & 8) { x += PGX[pid]; z += PGZ[pid]; }   // exploded view offset
+        if (fl & 4) { x += gHX; y += gHY; }   // ride the stem tip
+      }
+      if (sway) { a2 = (y + sS) / sS; if (a2 > 0) x += sway * a2 * a2; }
+    } else if (fxOn) { pid = m[i + 7]; rvv = m[i + 8]; }
+    var ooz = 1 / (DIST - (m20 * x + m21 * y + m22 * z));
+    if (ooz <= 0) continue;
+    var sx = Math.floor(hw + KX * (m00 * x + m02 * z) * ooz);
+    if (sx < 0 || sx >= w) continue;
+    var sy = Math.floor(hh - K * (m10 * x + m11 * y + m12 * z) * ooz);
+    if (sy < 0 || sy >= hgt) continue;
+    if (growing) {
+      bb = wire ? 0 : PB[pid];
+      if (bb > 1) { sx -= sx % bb; sy -= sy % (bb >> 1); }       // low-resolution pass: snap to a coarse block
+    }
+    var o = sy * w + sx;
+    if (ooz <= zb[o]) continue;
+    zb[o] = ooz;
+    if (growing) bbuf[o] = bb > 1 ? bb : 0;
+    if (fxOn) {
+      tyf = m[i + 6];
+      if (tyf !== T_GRID) {
+        // this point's address on its part
+        pk = PARTS[pid];
+        if (pk.k == 5) { uu = rvv; ui = Math.min(63, (uu * 64) | 0); vi = 0; }
+        else { a2 = rvv < 0 ? -rvv : rvv; a2 -= Math.floor(a2); qd = (a2 * 4096) | 0; ui = qd >> 6; vi = qd & 63; uu = ui / 64; }
+        // how far along the plant it is from the root: stem, leaves branching off it, then the flower head out to the tips
+        wd = pk.k == 5 ? uu * 0.45 : (pk.k == 2 ? (1 - pk.lt) * 0.45 + uu * 0.2 : 0.45 + uu * 0.55);
+        // finale: one white pulse from the ground to the petal tips
+        if (waveT > 1.2) { if (rvv < 0 || pk.k == 5) { code[o] = 1 + SCAN_L * NCH + RAIN_CH[ui >> 2]; } else zb[o] = 0; continue; }   // flash: the whole plant as a white hex mesh
+        if (waveT > 0 && Math.abs(wd - wavePos) < 0.07) { code[o] = 1 + SCAN_L * NCH + RAIN_CH[ui >> 2]; continue; }
+        if (fxI > 0) {
+          // signal waves: evenly spaced white fronts travelling root -> tip through the whole plant, carrying their hex address
+          ph = wd * 5 - fxT * 1.4; ph -= Math.floor(ph);
+          if (ph < 0.08 * fxI) { code[o] = 1 + SCAN_L * NCH + RAIN_CH[ui >> 2]; continue; }
+          // scan rings: level contour lines climbing the plant, wrapping its 3D shape
+          cyv = y * 5 - fxT * 0.8; cyv -= Math.floor(cyv);
+          if (cyv < 0.06 * fxI) { code[o] = 1 + (wire ? SCAN_L : tyf + NLAYERS) * NCH + E_H; continue; }
+          // each wave drags a trail of hex addresses behind it
+          if (!wire && ph < 0.3 * fxI) { code[o] = 1 + (tyf + NLAYERS) * NCH + RAIN_CH[(ui >> 2) ^ (vi >> 4)]; continue; }
+          // fractal lattice: while a part renders, a Sierpinski pattern of bits covers it and thins out with each refinement
+          if (!wire && (sdp = PSI[pid]) > 0) {
+            ud = ui >> (6 - sdp); vd = vi >> (6 - sdp);
+            if ((ud & vd) === 0) { code[o] = 1 + (tyf + NLAYERS) * NCH + (((ud ^ vd) & 1) ? C_ONE : C_ZERO); continue; }
+          }
+        }
+        // mesh lines are written in hex: the digit is the position along the part, 0 at the base to F at the tip
+        if (wire) { code[o] = 1 + (wire == 2 ? SCAN_L : WIRE_L) * NCH + RAIN_CH[ui >> 2]; continue; }
+      }
+    }
+    if (wire) { code[o] = 1 + (wire == 2 ? SCAN_L : WIRE_L) * NCH + WIRE_CH[wl]; continue; }
+    var nx = m[i + 3], ny = m[i + 4], nz = m[i + 5];
+    if (growing && (fl & 3)) {   // turn the surface direction the same way, so moving petals are lit correctly
+      xr = nx * pca - nz * psa; lat = nx * psa + nz * pca;
+      a2 = xr * cd - ny * sd; ny = xr * sd + ny * cd;
+      nx = a2 * pca + lat * psa; nz = -a2 * psa + lat * pca;
+      if (fl & 2) { a2 = nx * tc + nz * ts; nz = -nx * ts + nz * tc; nx = a2; }
+    }
+    var vx = m00 * nx + m02 * nz, vy = m10 * nx + m11 * ny + m12 * nz, vz = m20 * nx + m21 * ny + m22 * nz;
+    var lum = vx * LX + vy * LY + vz * LZ;
+    if (vz < 0) lum = -lum;          // light the side facing the viewer
+    if (lum < 0) lum = 0;
+    lum = 0.12 + 0.88 * lum;
+    var ty = m[i + 6], ramp = RAMP_OF_TYPE[ty], li = Math.floor(lum * ramp.length);
+    if (growing && (qq = PQ[pid])) li = Math.floor((Math.floor(lum * qq) + 0.5) / qq * ramp.length);   // few brightness steps first
+    if (li >= ramp.length) li = ramp.length - 1;
+    code[o] = 1 + ty * NCH + ramp[li];
+  }
+  // fill each coarse block from its one sample
+  if (growing) {
+    var fr, fc, fo, fz, fcd, fy, fx2, ft, fb;
+    for (fr = 0; fr < hgt; fr++) {
+      for (fc = 0, fo = fr * w; fc < w; fc++, fo++) {
+        fb = bbuf[fo];
+        if (!fb) continue;
+        fz = zb[fo]; fcd = code[fo];
+        for (fy = 0; fy < (fb >> 1) && fr + fy < hgt; fy++) {
+          for (fx2 = 0; fx2 < fb && fc + fx2 < w; fx2++) {
+            ft = fo + fy * w + fx2;
+            if (zb[ft] < fz) { zb[ft] = fz; code[ft] = fcd; }
+          }
+        }
+      }
+    }
+  }
+  var er, ec, eo, cd0, ty0;
+  // outlines: where a surface ends or sits well in front of what is behind it, draw | - / \\
+  if (fx.edges) {
+    var thr = 4 * DIST / K;
+    for (er = 1; er < hgt - 1; er++) {
+      eo = er * w + 1;
+      for (ec = 1; ec < w - 1; ec++, eo++) {
+        cd0 = code[eo];
+        if (!cd0) continue;
+        ty0 = ((cd0 - 1) / NCH) | 0;
+        if (ty0 == T_GRID || ty0 >= NLAYERS) continue;
+        var zl = 1 / (1 / zb[eo] + thr);     // anything with a smaller value is "behind"
+        var eL = zb[eo - 1] < zl, eR = zb[eo + 1] < zl, eU = zb[eo - w] < zl, eD = zb[eo + w] < zl;
+        if (!(eL || eR || eU || eD)) continue;
+        var ech = (eL || eR) && (eU || eD) ? (((eL && eU) || (eR && eD)) ? E_S : E_B) : ((eL || eR) ? E_V : E_H);
+        code[eo] = 1 + (ty0 + NLAYERS) * NCH + ech;
+      }
+    }
+  }
+  // decode: fresh cells flash random characters before they settle
+  if (scrActive || growing) {
+    var left = 0, cells = w * hgt;
+    for (eo = 0; eo < cells; eo++) {
+      cd0 = code[eo];
+      if (growing && cd0 && (prev[eo] === 0 || (prev[eo] > SIM_L0 * NCH && prev[eo] !== 0xFFFF)) && !scr[eo]) scr[eo] = 2 + rnd32() % 3;
+      if (scr[eo]) {
+        scr[eo]--; left++;
+        if (cd0) {
+          ty0 = ((cd0 - 1) / NCH) | 0;
+          if (ty0 == WIRE_L) code[eo] = 1 + WIRE_L * NCH + rnd32() % NCH;
+          else if (ty0 % NLAYERS != T_GRID) code[eo] = 1 + (ty0 % NLAYERS + NLAYERS) * NCH + rnd32() % NCH;
+        }
+      }
+    }
+    scrActive = left > 0;
+  }
+  if (fxI > 0.3) {
+    for (eo = 2; eo < w * hgt - 2; eo++) {
+      cd0 = code[eo];
+      if (!cd0 || cd0 > SIM_L0 * NCH) continue;
+      if ((((cd0 - 1) / NCH) | 0) % NLAYERS == T_GRID) continue;
+      if (!code[eo - 2]) code[eo - 2] = 1 + GHOST_C * NCH + (cd0 - 1) % NCH;
+      if (!code[eo + 2]) code[eo + 2] = 1 + GHOST_R * NCH + (cd0 - 1) % NCH;
+    }
+  }
+  if (simActive) simPass(w, hgt);
+  // repaint only the cells that changed since the last frame
+  var cw = cwPx, ch = chPx, pw = cw * w, r, c, yy, xx, p, o2 = 0;
+  var x0 = w, y0 = hgt, x1 = -1, y1 = -1;
+  for (r = 0; r < hgt; r++) {
+    for (c = 0; c < w; c++, o2++) {
+      var cd = code[o2];
+      if (cd === prev[o2]) continue;
+      prev[o2] = cd;
+      if (c < x0) x0 = c; if (c > x1) x1 = c; if (r < y0) y0 = r; if (r > y1) y1 = r;
+      var base = r * ch * pw + c * cw;
+      if (cd === 0) {
+        for (yy = 0; yy < ch; yy++) { p = base + yy * pw; pix.fill(0xFF000000, p, p + cw); }
+      } else {
+        var gl = atlas[cd - 1], gi = 0;
+        for (yy = 0; yy < ch; yy++) { p = base + yy * pw; for (xx = 0; xx < cw; xx++) pix[p + xx] = gl[gi++]; }
+      }
+    }
+  }
+  if (x1 >= 0) {
+    cvx.putImageData(img, 0, 0, x0 * cw, y0 * ch, (x1 - x0 + 1) * cw, (y1 - y0 + 1) * ch);
+    if (fx.crt || simActive || grow < 1 || waveT > 0) { glx.clearRect(0, 0, glow.width, glow.height); glx.drawImage(cv, 0, 0, glow.width, glow.height); }
+  }
+}
+
+function frameText() {
+  var lines = [], r, c, o = 0, row;
+  for (r = 0; r < H; r++) {
+    row = "";
+    for (c = 0; c < W; c++, o++) row += code[o] ? CHARS.charAt((code[o] - 1) % NCH) : " ";
+    lines.push(row.replace(/\s+$/, ""));
+  }
+  return lines.join("\n");
+}
+
+function frame(t) {
+  requestAnimationFrame(frame);
+  if (t - lastT < 30) return;
+  var dt = Math.min(0.1, (t - lastT) / 1000);
+  lastT = t;
+  if (t - fpsT >= 1000) { fpsShown = Math.round(fpsCount * 1000 / (t - fpsT)); fpsCount = 0; fpsT = t; }
+  if (t - hudT > (simActive ? 90 : 200)) { hudT = t; updateHud(); }
+  if (!paused && P.spin !== 0) { angle += P.spin * Math.PI / 180 * dt; needsRender = true; }
+  if (growPlaying) {
+    setGrow(grow + dt / 7);   // about 7 seconds from nothing to full flower
+    if (grow >= 1) {
+      growPlaying = false; document.getElementById("bGrow").value = "PLAY";
+      waveT = 1.5;
+      if (fx.sim) { finaleT = 2.5; startDecode(true); }      // finale: flash, decode, last words
+    }
+  }
+  simDt = dt;
+  if (finaleT > 0) { finaleT -= dt; if (finaleT < 0) finaleT = 0; }
+  var sa = fx.sim && (grow < 1 || finaleT > 0);
+  if (sa != simActive) {
+    simActive = sa; hudT = 0; needsRender = true;
+    glow.style.display = scan.style.display = (fx.crt || simActive) ? "" : "none";
+    if (!simActive) { glx.clearRect(0, 0, glow.width, glow.height); updateHud(); }
+  }
+  if (simActive) { simTime += dt; needsRender = true; }
+  var live = grow < 1 || waveT > 0;
+  if (waveT > 0) { waveT -= dt; if (waveT < 0) waveT = 0; needsRender = true; }
+  if (live) { fxT += dt; needsRender = true; }
+  var gshow = (fx.crt || simActive || live) ? "" : "none";   // the plant glows while it is being built
+  if (glow.style.display !== gshow) { glow.style.display = gshow; if (!gshow) needsRender = true; else glx.clearRect(0, 0, glow.width, glow.height); }
+  if (!needsRender && !shapeDirty && !fitDirty && !atlasDirty) return;   // nothing changed: do no work
+  if (shapeDirty) { coarse = buildPoints(16, 1e12); shapeDirty = false; fitDirty = true; modelStale = true; }
+  if (fitDirty) { fitK = computeFit(coarse); fitClosedK = computeFit(coarse, true); fitDirty = false; }
+  var K = fitK * P.zoom;
+  if (modelStale || K > builtK * 1.15 || K < builtK * 0.8) {
+    model = buildPoints(K * CHAR_ASPECT / (DIST - 1.2) * 1.15, 700000, true);
+    builtK = K; modelStale = false;
+    document.getElementById("status").innerHTML = W + "x" + H + " / " + (model.length / ST) + " PTS";
+  }
+  if (atlasDirty) buildAtlas();
+  var camK = 1;   // pull back just enough to hold the closed bud, then ease in as it opens
+  if (grow < 1) { var cr = Math.min(1, fitClosedK / fitK); camK = cr + (1 - cr) * smooth(clamp01((grow - 0.8) / 0.2)); }
+  render(K * camK);
+  fpsCount++;
+  needsRender = scrActive;
+}
+
+// ---------- buttons ----------
+document.getElementById("bRandom").onclick = function () {
+  for (var i = 0; i < SHAPE_IDS.length; i++) {
+    var d = byId[SHAPE_IDS[i]], v = d.min + Math.random() * (d.max - d.min);
+    if (["corona","stamens","ruffle","twist","jitter","thorns","sepals","seeds","veins","spots","notch","serrate","pad"].indexOf(d.id) >= 0 && Math.random() < 0.6) v = d.def;
+    setDial(d.id, v);
+  }
+  document.getElementById("bRandCol").onclick();
+  startDecode();
+};
+document.getElementById("bRandCol").onclick = function () {
+  var ids = ["hPetal", "hTip", "hCenter"];
+  for (var i = 0; i < ids.length; i++) setDial(ids[i], Math.random() * 360);
+  setDial("pSat", 50 + Math.random() * 50);
+  setDial("pLite", 45 + Math.random() * 40);
+  document.getElementById("cMode").value = "multi";
+  applyColors();
+};
+document.getElementById("bPause").onclick = function () {
+  paused = !paused;
+  this.value = paused ? "RESUME SPIN" : "PAUSE SPIN";
+};
+document.getElementById("bCopy").onclick = function () {
+  var text = frameText(), status = document.getElementById("status");
+  function fallback() {
+    var ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    status.innerHTML = ok ? "COPIED." : "COPY FAILED.";
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(function () { status.innerHTML = "COPIED."; }, fallback);
+  } else fallback();
+};
+document.getElementById("phosphor").onchange = function () {
+  COLOR = this.value;
+  document.body.style.color = COLOR;
+  for (var i = 0; i < DIALS.length; i++) drawKnob(DIALS[i]);
+  showActivePreset();
+  applyColors();
+};
+document.getElementById("cMode").onchange = applyColors;
+function applyFx() {
+  fx.edges = document.getElementById("fxEdges").checked;
+  fx.crt = document.getElementById("fxCrt").checked;
+  fx.hud = document.getElementById("fxHud").checked;
+  fx.decode = document.getElementById("fxDecode").checked;
+  fx.sim = document.getElementById("fxSim").checked;
+  var g = document.getElementById("fxGrid").checked;
+  if (g != fx.grid) { fx.grid = g; modelStale = true; }
+  glow.style.display = scan.style.display = (fx.crt || simActive) ? "" : "none";
+  if (!fx.decode) { scr.fill(0); scrActive = false; }
+  updateHud();
+  needsRender = true;
+}
+(function () {
+  var ids = ["fxEdges", "fxCrt", "fxHud", "fxGrid", "fxDecode", "fxSim"];
+  for (var i = 0; i < ids.length; i++) document.getElementById(ids[i]).onchange = applyFx;
+})();
+document.getElementById("grow").oninput = function () {
+  growPlaying = false; document.getElementById("bGrow").value = "PLAY"; finaleT = 0; waveT = 0;
+  setGrow(this.value / 1000);
+};
+document.getElementById("bGrow").onclick = function () {
+  if (growPlaying) growPlaying = false;
+  else { if (grow >= 1) setGrow(0); growPlaying = true; }
+  this.value = growPlaying ? "STOP" : "PLAY";
+};
+
+// drag the flower to turn / tilt it, scroll on it to zoom
+(function () {
+  var down = false, lx = 0, ly = 0;
+  stage.onpointerdown = function (e) { down = true; lx = e.clientX; ly = e.clientY; stage.setPointerCapture(e.pointerId); e.preventDefault(); };
+  stage.onpointermove = function (e) {
+    if (!down) return;
+    angle += (e.clientX - lx) * 0.01; needsRender = true;
+    setDial("tilt", P.tilt + (e.clientY - ly) * 0.3);
+    lx = e.clientX; ly = e.clientY;
+  };
+  stage.onpointerup = stage.onpointercancel = function () { down = false; };
+  stage.addEventListener("wheel", function (e) {
+    e.preventDefault();
+    setDial("zoom", P.zoom + (e.deltaY < 0 ? 0.05 : -0.05));
+  }, { passive: false });
+})();
+
+ready = true;
+applyFx();
+showHelp(null);
+applyColors();
+fit();
+applyPreset(0);
+setGrow(0);
+growPlaying = true;
+document.getElementById("bGrow").value = "STOP";
+window.onresize = fit;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
